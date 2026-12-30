@@ -83,7 +83,11 @@ pub fn nbel_known(code: i64, n: i64, p: i64) -> i64 {
         if (__mind_load_i64(code + p + 8) & 65535) != 15688 {
             return 0;
         }
-        return 30 * nbel_is_stop(code, p + 18) * (nbhd_i32(code + p + 10) >= 0) as i64;
+        let mut is: i64 = 0;
+        if nbhd_i32(code + p + 10) >= 0 {
+            is = 1;
+        }
+        return 30 * nbel_is_stop(code, p + 18) * is;
     }
     if (w & 16777215) != 12061810 {
         return 0;

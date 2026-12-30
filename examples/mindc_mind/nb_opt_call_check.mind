@@ -28,6 +28,7 @@
 // A difference writes `opt.inline.order` to fd 2, and the function gets a body that
 // both lowerings refuse. PART RULE: intrinsics and other parts only.
 
+import nb_opt_call_ends;
 import nb_opt_licm_facts;
 import nb_opt_licm_check;
 import nb_opt_inline;

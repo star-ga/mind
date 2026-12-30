@@ -54,19 +54,16 @@ pub fn nbsd_all_fixed(cx: i64, e: i64) -> i64 {
 // The same tree: kind, operator, names by text, numbers by value.
 pub fn nbsd_same(buf: i64, a: i64, b: i64) -> i64 {
     if a == 0 {
-        return if a == b {
-            1
-        } else {
-            0
-        };
-    } else {
-        if b == 0 {
-            return if a == b {
-                1
-            } else {
-                0
-            };
+        if a == b {
+            return 1;
         }
+        return 0;
+    }
+    if b == 0 {
+        if a == b {
+            return 1;
+        }
+        return 0;
     }
     let k: i64 = nbl_f(a, 0);
     if k != nbl_f(b, 0) {
@@ -80,11 +77,10 @@ pub fn nbsd_same(buf: i64, a: i64, b: i64) -> i64 {
         return 0;
     }
     if k == ast_int_lit() {
-        return if nbsd_val(buf, a) == nbsd_val(buf, b) {
-            1
-        } else {
-            0
-        };
+        if nbsd_val(buf, a) == nbsd_val(buf, b) {
+            return 1;
+        }
+        return 0;
     }
     if k == ast_paren() {
         return nbsd_same(buf, nbl_f(a, 3), nbl_f(b, 3));
@@ -106,11 +102,16 @@ pub fn nbsd_need(cx: i64, t: i64) -> i64 {
         nbsd_g(cx, 22)
     };
     let mut i: i64 = 0;
+    let mut hit: i64 = 0;
     while i < nbsd_len(l) {
         if nbsd_same(nbsd_g(cx, 0), nbsd_at(l, i), t) == 1 {
-            return 0;
+            hit = 1;
+            i = nbsd_len(l);
         }
         i = i + 1;
+    }
+    if hit == 1 {
+        return 0;
     }
     let _a: i64 = nbsd_add(l, nbsd_copy(nbsd_g(cx, 0), 0, t));
     0
@@ -121,11 +122,10 @@ pub fn nbsd_need_ge(cx: i64, a: i64, b: i64) -> i64 {
     let buf: i64 = nbsd_g(cx, 0);
     let top: i64 = 2305843009213693952;
     if nbsd_is(a, ast_int_lit()) * nbsd_is(b, ast_int_lit()) == 1 {
-        return if nbsd_val(buf, a) >= nbsd_val(buf, b) {
-            0
-        } else {
-            nbsd_no(cx, nbsd_why_range())
-        };
+        if nbsd_val(buf, a) >= nbsd_val(buf, b) {
+            return 0;
+        }
+        return nbsd_no(cx, nbsd_why_range());
     }
     if nbsd_mag(buf, a) >= top {
         return nbsd_no(cx, nbsd_why_range());
@@ -166,14 +166,19 @@ pub fn nbsd_up_f64(cx: i64, e0: i64) -> i64 {
     }
     let sets: i64 = nbsd_g(cx, 19);
     let mut i: i64 = 0;
+    let mut hit: i64 = 0;
     while i < nbsd_len(sets) {
         let s: i64 = nbsd_at(sets, i);
         if nbsd_eq(nbsd_g(cx, 0), nbl_f(s, 3), e) == 1 {
             if nbsd_up_step(cx, nbsd_inner(nbl_f(s, 5)), e) == 0 {
-                return 0;
+                hit = 1;
+                i = nbsd_len(sets);
             }
         }
         i = i + 1;
+    }
+    if hit == 1 {
+        return 0;
     }
     let _n: i64 = nbsd_need(cx, nbsd_bin(op_ge(), e, nbsd_zero()));
     1
@@ -194,11 +199,11 @@ pub fn nbsd_up_step(cx: i64, v: i64, p: i64) -> i64 {
     } else {
         a
     };
-    if nbsd_is_name(nbsd_g(cx, 0), if s == b {
-        a
-    } else {
-        b
-    }, p) == 0 {
+    let mut v1: i64 = b;
+    if s == b {
+        v1 = a;
+    }
+    if nbsd_is_name(nbsd_g(cx, 0), v1, p) == 0 {
         return 0;
     }
     if nbsd_is(nbsd_inner(s), ast_ident()) == 1 {
@@ -244,11 +249,10 @@ pub fn nbsd_plain(cx: i64, e0: i64) -> i64 {
             return 1;
         }
         let m: i64 = nbsd_meaning(cx, e, 0);
-        return if m == 0 {
-            0
-        } else {
-            nbsd_plain(cx, m)
-        };
+        if m == 0 {
+            return 0;
+        }
+        return nbsd_plain(cx, m);
     }
     if nbsd_is(e, ast_binop()) == 0 {
         return 0;

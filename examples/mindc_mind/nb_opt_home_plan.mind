@@ -246,13 +246,16 @@ pub fn nbh_changed(hp: i64, sc: i64, r: i64, k: i64) -> i64 {
     let e: i64 = __mind_load_i64(__mind_load_i64(sc + 24) + k * 8);
     let next: i64 = __mind_load_i64(sc + 48);
     let mut j: i64 = nbh_entry_from(sc, r, __mind_load_i64(__mind_load_i64(sc + 32) + k * 8));
+    let mut out: i64 = 0;
     while j < e {
         if nbh_writes(hp, j, r) == 1 {
-            return 1;
+            out = 1;
+            j = e;
+        } else {
+            j = __mind_load_i64(next + j * 8);
         }
-        j = __mind_load_i64(next + j * 8);
     }
-    0
+    out
 }
 // An address in parts takes its index from a slot into rdx (nb_opt_addr_mem.mind), and the record
 // code does not show that: an event of rdx at each such operation, and its mark at word +296.

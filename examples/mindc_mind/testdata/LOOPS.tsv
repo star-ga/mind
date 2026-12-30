@@ -78,7 +78,7 @@ native_loop_turn	old_value	// ---- the place of the jump back, for the checks --
 native_loop_turn	break_outer	    __mind_store_i64(hc + 32, brk_mark);\n    __mind_store_i64(hc + 48, save_depth);\n	    if save_depth * turns == 0 {\n        __mind_store_i64(hc + 32, brk_mark)\n    }\n    __mind_store_i64(hc + 48, save_depth);\n	yes_two_loops:turn yes_callee:turn
 native_loop_turn	nan_flip	    let c: i64 = ast_child0(node);\n    ast_new_not(	    let c: i64 = ast_child0(node);\n    if ast_kind(c) == ast_binop() {\n        if ast_aux(c) == op_lt() {\n            return ast_new_binop(ast_span_lo(c), ast_span_hi(c), ast_child0(c), ast_child1(c), op_ge());\n        }\n    }\n    ast_new_not(	yes_nan:turn
 native_loop_turn	half_and	    let c: i64 = ast_child0(node);\n    ast_new_not(	    let c0: i64 = ast_child0(node);\n    let c: i64 = if ast_kind(c0) == ast_if() {\n        ast_child0(c0)\n    } else {\n        c0\n    };\n    ast_new_not(	yes_and_or:turn
-native_print	off	        let mut p: i64 = nbpc_reads(base, n);	        let mut p: i64 = n;	
+native_print	off	    let p: i64 = nbpc_reads(base, n);	    let p: i64 = n;	
 native_print	blind	        if proof == 1 {\n            return nbh_framed(hp, fin, ctx, buf, node);\n	        if proof >= 0 {\n            return nbh_framed(hp, fin, ctx, buf, node);\n	
 native_print	blind	    if nbpc_site_ok(base, n, p, len, behind) == 0 {	    if nbpc_site_ok(base, n, p, len, behind) == 2 {	
 native_print	blind	            ok = ok * nbzr_print(base, n, at, mark);	            ok = ok * (nbzr_print(base, n, at, mark) + 1);	

@@ -152,6 +152,7 @@ pub fn nbcv_one_draw(cv: i64, s: i64) -> i64 {
 
 // The body of the new outer loop n against the pair as written.
 pub fn nbcv_round(cv: i64, n: i64) -> i64 {
+    let mut out: i64 = 0;
     let _n: i64 = nbcv_s(cv, 3, n);
     let w: i64 = nbcv_g(cv, 2);
     if nbfc_is(n, 20) == 0 {
@@ -174,14 +175,23 @@ pub fn nbcv_round(cv: i64, n: i64) -> i64 {
         return nbcv_no(cv, 321);
     }
     let mut i: i64 = 0;
+    let mut hit: i64 = 0;
     while i < heads {
         if nbcv_head_same(cv, nbfc_stmt(body, i), nbfc_stmt(b, i + passes), passes) == 0 {
-            return nbcv_no(cv, 322);
+            out = nbcv_no(cv, 322);
+            hit = 1;
+            i = heads;
+        } else {
+            if nbcv_stays(nbfc_stmt(body, i), 0) == 0 {
+                out = nbcv_no(cv, 325);
+                hit = 1;
+                i = heads;
+            }
+            i = i + 1;
         }
-        if nbcv_stays(nbfc_stmt(body, i), 0) == 0 {
-            return nbcv_no(cv, 325);
-        }
-        i = i + 1;
+    }
+    if hit == 1 {
+        return out;
     }
     let go: i64 = nbcv_guard(cv, b, heads + passes);
     if go == 0 {

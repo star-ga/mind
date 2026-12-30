@@ -72,11 +72,28 @@ pub fn nbse_exit_or_room(d: i64, p: i64, plain: i64) -> i64 {
 pub fn nbse_names(d: i64) -> i64 {
     let op: i64 = __mind_load_i64(d + 8);
     let digit: i64 = __mind_load_i64(d + 32);
-    if (digit > 9) as i64 * (digit < 13) as i64 == 1 {
-        if (op / 16 == 5) as i64 + (op / 8 == 18) as i64 + (op / 16 == 11) as i64 == 1 {
-            return nbse_is_frame(op % 8 + 8 * (__mind_load_i64(d + 24) % 2));
+    if digit > 9 {
+        if digit < 13 {
+            let mut is: i64 = 0;
+            if op / 16 == 5 {
+                is = 1;
+            }
+            let mut is1: i64 = 0;
+            if op / 8 == 18 {
+                is1 = 1;
+            }
+            let mut is2: i64 = 0;
+            if op / 16 == 11 {
+                is2 = 1;
+            }
+            if is + is1 + is2 == 1 {
+                return nbse_is_frame(op % 8 + 8 * (__mind_load_i64(d + 24) % 2));
+            }
+            if op == 201 {
+                return 1;
+            }
+            return 0;
         }
-        return (op == 201) as i64;
     }
     if __mind_load_i64(d + 40) < 0 {
         return 0;
@@ -138,8 +155,10 @@ pub fn nbse_memory(d: i64) -> i64 {
             return 4;
         }
         // without ModRM bits for an offset the base 5 is no register
-        if (m / 64 == 0) as i64 * (sib % 8 == 5) as i64 == 1 {
-            return 0;
+        if m / 64 == 0 {
+            if sib % 8 == 5 {
+                return 0;
+            }
         }
         return 4 * nbse_is_frame(sib % 8 + 8 * (rex % 2));
     }
@@ -207,13 +226,38 @@ pub fn nbse_access_two(op: i64, prefix: i64, wide: i64) -> i64 {
         if op == 17 {
             return 5;
         }
-        if (op == 16) as i64 + (op == 81) as i64 + (op / 8 == 11) as i64 == 1 {
+        let mut is: i64 = 0;
+        if op == 16 {
+            is = 1;
+        }
+        let mut is1: i64 = 0;
+        if op == 81 {
+            is1 = 1;
+        }
+        let mut is2: i64 = 0;
+        if op / 8 == 11 {
+            is2 = 1;
+        }
+        if is + is1 + is2 == 1 {
             return 7;
         }
-        return 7 * wide * ((op == 42) as i64 + (op / 2 == 22) as i64);
+        let mut is3: i64 = 0;
+        if op == 42 {
+            is3 = 1;
+        }
+        let mut is4: i64 = 0;
+        if op / 2 == 22 {
+            is4 = 1;
+        }
+        return 7 * wide * (is3 + is4);
     }
     if prefix == 102 {
-        return 7 * (op / 2 == 23) as i64;
+        let mut is5: i64 = 0;
+        if op / 2 == 23 {
+            is5 = 1;
+        }
+        return 7 * is5;
     }
-    7 * (prefix == 0) as i64 * wide * (op == 175) as i64
+    let v: i64 = 7 * (prefix == 0) as i64 * wide * (op == 175) as i64;
+    v
 }

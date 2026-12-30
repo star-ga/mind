@@ -111,14 +111,17 @@ pub fn nbsu_ask(bx: i64, op: i64, l: i64, r: i64) -> i64 {
     if fl + fr == 0 {
         return 0;
     }
-    if (op == op_eq()) as i64 + (op == op_ne()) as i64 != 0 {
+    if op == op_eq() {
         return 0;
     }
-    let i: i64 = nbsu_moving(bx, if fl == 1 {
-        r
-    } else {
-        l
-    });
+    if op == op_ne() {
+        return 0;
+    }
+    let mut v: i64 = l;
+    if fl == 1 {
+        v = r;
+    }
+    let i: i64 = nbsu_moving(bx, v);
     if i < 0 {
         return 0;
     }
@@ -220,11 +223,11 @@ pub fn nbsu_cond(bx: i64, e: i64, env: i64, want: i64) -> i64 {
     if yes * no == 1 {
         return 1;
     }
-    nbsu_cond(bx, if yes == 1 {
-        f
-    } else {
-        t
-    }, env, want)
+    let mut v: i64 = t;
+    if yes == 1 {
+        v = f;
+    }
+    nbsu_cond(bx, v, env, want)
 }
 
 // 1 iff the questions say that no check of the body from check i on fires in the box.

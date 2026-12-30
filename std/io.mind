@@ -87,14 +87,14 @@ pub fn eprint_bytes(buf_addr: i64, count: i64) -> i64 {
 fn io_write_all(fd: i64, addr: i64, count: i64) -> i64 {
     let mut done: i64 = 0;
     let mut took: i64 = 0;
-    let mut open: i64 = 1;
-    while open == 1 && done < count {
+    let mut end: i64 = count;
+    while done < end {
         took = __mind_write(fd, addr + done, count - done, 0 - 1);
         if took > 0 {
             done = done + took;
         } else {
             if took != 0 - 4 {
-                open = 0;
+                end = done;
             }
         }
     }

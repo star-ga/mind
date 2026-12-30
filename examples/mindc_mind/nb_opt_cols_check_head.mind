@@ -15,6 +15,7 @@ import nb_loop_fill_pure;
 import nb_loop_fill_ranges;
 import nb_opt_cols_check_facts;
 import nb_opt_cols_check_field;
+import nb_opt_cols_check_like;
 import nb_opt_cols_check_prove;
 import nb_opt_cols_check_table;
 import nb_opt_cols_check_tree;
@@ -37,17 +38,15 @@ pub fn nbcv_reach(cv: i64, e0: i64, up: i64) -> i64 {
     }
     if nbfc_is(e, 2) == 1 {
         if nbcv_name_is(cv, e, nbcv_g(cv, 4)) == 1 {
-            return if up == 0 {
-                nbcv_sum_of(cv, e, 0)
-            } else {
-                nbcv_less(cv, nbcv_sum_of(cv, nbcv_g(cv, 5), 0), nbcv_number(cv, 1))
-            };
+            if up == 0 {
+                return nbcv_sum_of(cv, e, 0);
+            }
+            return nbcv_less(cv, nbcv_sum_of(cv, nbcv_g(cv, 5), 0), nbcv_number(cv, 1));
         }
-        return if nbcv_fixed(cv, e) == 1 {
-            nbcv_sum_of(cv, e, 0)
-        } else {
-            bad
-        };
+        if nbcv_fixed(cv, e) == 1 {
+            return nbcv_sum_of(cv, e, 0);
+        }
+        return bad;
     }
     if nbfc_is(e, 3) == 0 {
         return bad;
@@ -101,6 +100,38 @@ pub fn nbcv_body_of(f: i64) -> i64 {
 
 // The expression e of function f with the arguments `args` for its parameters. 0 = a name or a kind
 // that is not known.
+// The argument of the parameter of f with the name e: the last one, or 0.
+pub fn nbcv_with_name(cv: i64, f: i64, args: i64, e: i64) -> i64 {
+    let mut hit: i64 = 0;
+    let mut i: i64 = 0;
+    while i < nblc_f(f, 6) / 2 {
+        if nbcv_name_is(cv, e, nblc_f(__mind_load_i64(nblc_f(f, 4) + i * 8), 3)) == 1 {
+            hit = __mind_load_i64(args + i * 8);
+        }
+        i = i + 1;
+    }
+    hit
+}
+// The arguments of call e in the same way: the address of the new list, or 0.
+pub fn nbcv_with_args(cv: i64, f: i64, args: i64, e: i64) -> i64 {
+    let to: i64 = __mind_alloc(nblc_f(e, 6) * 8 + 8);
+    let mut i: i64 = 0;
+    let mut hit: i64 = 0;
+    while i < nblc_f(e, 6) {
+        let v: i64 = nbcv_with(cv, f, args, __mind_load_i64(nblc_f(e, 4) + i * 8));
+        if v == 0 {
+            hit = 1;
+            i = nblc_f(e, 6);
+        } else {
+            __mind_store_i64(to + i * 8, v);
+            i = i + 1;
+        }
+    }
+    if hit == 1 {
+        return 0;
+    }
+    to
+}
 pub fn nbcv_with(cv: i64, f: i64, args: i64, e: i64) -> i64 {
     if e == 0 {
         return 0;
@@ -112,15 +143,7 @@ pub fn nbcv_with(cv: i64, f: i64, args: i64, e: i64) -> i64 {
         return e;
     }
     if k == 2 {
-        let mut hit: i64 = 0;
-        let mut i: i64 = 0;
-        while i < nblc_f(f, 6) / 2 {
-            if nbcv_name_is(cv, e, nblc_f(__mind_load_i64(nblc_f(f, 4) + i * 8), 3)) == 1 {
-                hit = __mind_load_i64(args + i * 8);
-            }
-            i = i + 1;
-        }
-        return hit;
+        return nbcv_with_name(cv, f, args, e);
     }
     if (k - 12) * (k - 14) * (k - 15) * (k - 25) * (k - 3) * (k - 4) * (k - 17) != 0 {
         return 0;
@@ -132,15 +155,9 @@ pub fn nbcv_with(cv: i64, f: i64, args: i64, e: i64) -> i64 {
         i = i + 1;
     }
     if k == 4 {
-        let to: i64 = __mind_alloc(nblc_f(e, 6) * 8 + 8);
-        i = 0;
-        while i < nblc_f(e, 6) {
-            let v: i64 = nbcv_with(cv, f, args, __mind_load_i64(nblc_f(e, 4) + i * 8));
-            if v == 0 {
-                return 0;
-            }
-            __mind_store_i64(to + i * 8, v);
-            i = i + 1;
+        let to: i64 = nbcv_with_args(cv, f, args, e);
+        if to == 0 {
+            return 0;
         }
         __mind_store_i64(n + 32, to);
         return n;
@@ -214,11 +231,10 @@ pub fn nbcv_head_fn(cv: i64, e: i64, d: i64) -> i64 {
     let mut i: i64 = 0;
     while i < n {
         let t: i64 = nbfn_type(nbcv_g(cv, 1), nblc_f(__mind_load_i64(nblc_f(f, 4) + i * 8), 4));
-        let whole: i64 = if nbcv_record(cv, nbfp_skip(__mind_load_i64(args + i * 8))) > 0 {
-            1
-        } else {
-            0
-        };
+        let mut whole: i64 = 0;
+        if nbcv_record(cv, nbfp_skip(__mind_load_i64(args + i * 8))) > 0 {
+            whole = 1;
+        }
         ok = ok * (nbfp_same_word(t, 1) | nbfp_same_word(t, 2) | nbfp_same_word(t, 4) * whole) * nbcv_head_walk(cv, __mind_load_i64(args + i * 8), d + 1);
         i = i + 1;
     }
@@ -257,18 +273,19 @@ pub fn nbcv_head_call(cv: i64, e: i64, d: i64) -> i64 {
         c
     };
     let end: i64 = nbcv_less(cv, nbcv_reach(cv, a, 1), nbcv_number(cv, 0 - wide));
-    if nbcv_region(cv, nbcv_reach(cv, a, 0), end, if c > 16 {
-        1
-    } else {
-        4
-    }) == 0 {
+    let mut v: i64 = 4;
+    if c > 16 {
+        v = 1;
+    }
+    if nbcv_region(cv, nbcv_reach(cv, a, 0), end, v) == 0 {
         return 0;
     }
-    nbcv_head_walk(cv, a, d) * if c > 16 {
-        nbcv_head_walk(cv, nbfn_arg(e, 1), d)
-    } else {
-        1
+    let v2: i64 = nbcv_head_walk(cv, a, d);
+    let mut v1: i64 = 1;
+    if c > 16 {
+        v1 = nbcv_head_walk(cv, nbfn_arg(e, 1), d);
     }
+    v2 * v1
 }
 
 // ---- the walk: 1 = each node below e is one that a head may have ----
@@ -293,11 +310,22 @@ pub fn nbcv_head_walk(cv: i64, e: i64, d: i64) -> i64 {
     if k == 10 {
         let mut ok: i64 = 1;
         let mut i: i64 = 0;
-        let mut q5: i64 = i < nblc_f(e, 6) && ok == 1;
+        let mut q5: i64 = 0;
+        if i < nblc_f(e, 6) {
+            if ok == 1 {
+                q5 = 1;
+            }
+        }
         while q5 == 1 {
             ok = nbcv_head_walk(cv, nbfc_stmt(e, i), d);
             i = i + 1;
-            q5 = i < nblc_f(e, 6) && ok == 1;
+            let mut is: i64 = 0;
+            if i < nblc_f(e, 6) {
+                if ok == 1 {
+                    is = 1;
+                }
+            }
+            q5 = is == 1;
         }
         return ok;
     }
@@ -336,13 +364,20 @@ pub fn nbcv_no_star(cv: i64, e: i64) -> i64 {
 }
 
 pub fn nbcv_heads(cv: i64) -> i64 {
+    let mut out: i64 = 0;
     let body: i64 = nbcv_g(cv, 6);
     let mut i: i64 = 0;
+    let mut hit: i64 = 0;
     while i < nbcv_g(cv, 7) {
         if nbcv_head_walk(cv, nbfc_stmt(body, i), 0) == 0 {
-            return nbcv_no(cv, 530);
+            out = nbcv_no(cv, 530);
+            hit = 1;
+            i = nbcv_g(cv, 7);
         }
         i = i + 1;
+    }
+    if hit == 1 {
+        return out;
     }
     1
 }

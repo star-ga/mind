@@ -16,6 +16,7 @@
 import nb_ast;
 import nb_opt_licm_scan;
 import nb_opt_surf_eval;
+import nb_opt_surf_shows;
 import nb_opt_surf_sums;
 import nb_opt_surf_value;
 
@@ -132,191 +133,37 @@ pub fn nbsc_store(cx: i64, s: i64, env: i64) -> i64 {
     nbsc_set(cx, 9, nbsc_w(cx, 9) | bits) * nbsc_set(cx, 11, nbsc_w(cx, 11) + 1)
 }
 
-// ---- checks ----
-// The largest value of s in the box: s with the last point and the last row, when s grows by 3 and WAY
-// or by two small numbers of the source. 0 = not known. The smallest one is s at the first point.
-pub fn nbsc_far(cx: i64, s: i64) -> i64 {
-    let gx: i64 = nbsa_part(s, nbsa_x(), 1);
-    let gy: i64 = nbsa_part(s, nbsa_y(), 1);
-    let out: i64 = __mind_alloc(8);
-    if nbsa_number(gx, out) == 0 {
-        return 0;
-    }
-    let a: i64 = __mind_load_i64(out);
-    if (a < 0) as i64 + (a > 65536) as i64 != 0 {
-        return 0;
-    }
-    if nbsc_eq(a, 3) * nbsa_same(gy, nbsc_w(cx, 7)) == 0 {
-        if nbsa_number(gy, out) == 0 {
-            return 0;
-        }
-        if (__mind_load_i64(out) < 0) as i64 + (__mind_load_i64(out) > 65536) as i64 != 0 {
-            return 0;
-        }
-    }
-    nbsa_add(nbsa_add(nbsc_near(s), nbsa_mul(gx, nbsc_w(cx, 5)), 1), nbsa_mul(gy, nbsc_w(cx, 6)), 1)
-}
-pub fn nbsc_near(s: i64) -> i64 {
-    nbsa_part(nbsa_part(s, nbsa_x(), 0), nbsa_y(), 0)
-}
-pub fn nbsc_moves(cx: i64, s: i64) -> i64 {
-    let t: i64 = nbsc_w(cx, 1);
-    nbsa_has(t, s, nbsa_x()) + nbsa_has(t, s, nbsa_y())
-}
-// 1 iff `small OP large` (how: < <= == !=) holds at each point.
-pub fn nbsc_holds(cx: i64, how: i64, small: i64, large: i64) -> i64 {
-    let ms: i64 = nbsc_moves(cx, small);
-    let ml: i64 = nbsc_moves(cx, large);
-    if ms + ml == 0 {
-        return nbsc_said(cx, how, small, large);
-    }
-    if (ms * ml != 0) as i64 + (how > 1) as i64 != 0 {
-        return 0;
-    }
-    let s: i64 = if ms != 0 {
-        small
-    } else {
-        large
-    };
-    let near: i64 = nbsc_near(s);
-    let far: i64 = nbsc_far(cx, s);
-    if far == 0 {
-        return 0;
-    }
-    // near and far hold no counter, and s does not wrap between them.
-    if nbsc_moves(cx, near) + nbsc_moves(cx, far) + (nbsc_said(cx, 1, near, far) == 0) as i64 != 0 {
-        return 0;
-    }
-    if ms != 0 {
-        return nbsc_said(cx, how, far, large);
-    }
-    nbsc_said(cx, how, small, near)
-}
-// `X as u64`: X ; a number of the source that is not negative: itself ; else 0.
-pub fn nbsc_unsigned(cx: i64, e: i64) -> i64 {
-    let o: i64 = nbsc_open(e);
-    if nblc_f(o, 0) == ast_int_lit() {
-        let out: i64 = __mind_alloc(8);
-        if nbsa_number(nbsc_eval(cx, o, 0), out) * (__mind_load_i64(out) >= 0) as i64 == 1 {
-            return o;
-        }
-        return 0;
-    }
-    if nbsc_is_u64(cx, o) == 0 {
-        return 0;
-    }
-    nblc_f(o, 3)
-}
-pub fn nbsc_is_u64(cx: i64, e: i64) -> i64 {
-    if nbsc_eq(nblc_f(e, 0), ast_cast()) * nbsc_eq(nblc_f(e, 5) - nblc_f(e, 4), 3) == 0 {
-        return 0;
-    }
-    nbsc_eq(__mind_load_i64(nbsc_w(cx, 0) + nblc_f(e, 4)) & 16777215, 3421813)
-}
-// 1 iff the condition e is `want` at each point.
-pub fn nbsc_shows(cx: i64, e: i64, env: i64, want: i64, d: i64) -> i64 {
-    if d > 40 {
-        return 0;
-    }
-    let k: i64 = nblc_f(e, 0);
-    if k == ast_paren() {
-        return nbsc_shows(cx, nblc_f(e, 3), env, want, d + 1);
-    }
-    if k == ast_not() {
-        return nbsc_shows(cx, nblc_f(e, 3), env, 1 - want, d + 1);
-    }
-    if k == ast_if() {
-        // `A && B` is `if A { B } else { 0 }`, `A || B` is `if A { 1 } else { B }`.
-        let t: i64 = nbsc_only(nblc_f(e, 4));
-        let f: i64 = nbsc_only(nblc_f(e, 5));
-        if t * f == 0 {
-            return 0;
-        }
-        let one: i64 = nbsa_same(nbsc_eval(cx, t, 0), nbsa_num(1));
-        let zero: i64 = nbsa_same(nbsc_eval(cx, f, 0), nbsa_num(0));
-        if one * zero == 1 {
-            return nbsc_shows(cx, nblc_f(e, 3), env, want, d + 1);
-        }
-        // Both sides say it: `&&` that holds, `||` that does not.
-        if zero * want == 1 {
-            return nbsc_shows(cx, nblc_f(e, 3), env, 1, d + 1) * nbsc_shows(cx, t, env, 1, d + 1);
-        }
-        if one * (1 - want) == 1 {
-            return nbsc_shows(cx, nblc_f(e, 3), env, 0, d + 1) * nbsc_shows(cx, f, env, 0, d + 1);
-        }
-        return 0;
-    }
-    if nbsc_is_test(e) == 0 {
-        return 0;
-    }
-    let op: i64 = if want == 1 {
-        nblc_f(e, 6)
-    } else {
-        nbsc_not(nblc_f(e, 6))
-    };
-    let l: i64 = nbsc_open(nblc_f(e, 3));
-    let r: i64 = nbsc_open(nblc_f(e, 4));
-    let row: i64 = __mind_alloc(24);
-    if nbsc_is_u64(cx, l) + nbsc_is_u64(cx, r) == 0 {
-        if nbsc_turn(op, nbsc_eval(cx, l, env), nbsc_eval(cx, r, env), row) == 0 {
-            return 0;
-        }
-        return nbsc_holds(cx, __mind_load_i64(row), __mind_load_i64(row + 8), __mind_load_i64(row + 16));
-    }
-    // Without a sign: the same order when the smaller side is not negative.
-    let a: i64 = nbsc_unsigned(cx, l);
-    let b: i64 = nbsc_unsigned(cx, r);
-    if a * b == 0 {
-        return 0;
-    }
-    if nbsc_turn(op, nbsc_eval(cx, a, env), nbsc_eval(cx, b, env), row) == 0 {
-        return 0;
-    }
-    if __mind_load_i64(row) > 1 {
-        return 0;
-    }
-    nbsc_holds(cx, 1, nbsa_num(0), __mind_load_i64(row + 8)) * nbsc_holds(cx, __mind_load_i64(row), __mind_load_i64(row + 8), __mind_load_i64(row + 16))
-}
-// 1 iff the `if` s does nothing at any point: the arm that would run is empty.
-pub fn nbsc_quiet(cx: i64, s: i64, env: i64) -> i64 {
-    let none_then: i64 = nbsc_empty(nblc_f(s, 4));
-    let none_else: i64 = nbsc_empty(nblc_f(s, 5));
-    if none_then + none_else == 0 {
-        return 0;
-    }
-    nbsc_shows(cx, nblc_f(s, 3), env, none_then, 0)
-}
-pub fn nbsc_empty(b: i64) -> i64 {
-    if b == 0 {
-        return 1;
-    }
-    nbsc_eq(nblc_f(b, 0), ast_block()) * nbsc_eq(nblc_f(b, 6), 0)
-}
-
 // ---- one point ----
 // The statements 0..n of the inner body: 1 iff each is a binding, a store of the record or a check that does not fire.
 pub fn nbsc_point(cx: i64, b: i64, n: i64, env0: i64, y: i64, hy: i64, x: i64) -> i64 {
     let mut env: i64 = env0;
     let mut i: i64 = 0;
+    let mut hit: i64 = 0;
     while i < n {
         let s: i64 = nbsc_stmt(b, i);
         let k: i64 = nblc_f(s, 0);
         if k == ast_let() {
             env = nbsc_body_let(cx, s, env, y, hy, x);
             if env < 0 {
-                return 0;
+                hit = 1;
+                i = n;
             }
         } else {
-            let ok: i64 = if k == ast_if() {
-                nbsc_quiet(cx, s, env)
+            let mut ok: i64 = 0;
+            if k == ast_if() {
+                ok = nbsc_quiet(cx, s, env);
             } else {
-                nbsc_store(cx, s, env)
-            };
+                ok = nbsc_store(cx, s, env);
+            }
             if ok == 0 {
-                return 0;
+                hit = 1;
+                i = n;
             }
         }
         i = i + 1;
+    }
+    if hit == 1 {
+        return 0;
     }
     // Each byte of the record has its store, and each part of the block's record is the value of one.
     nbsc_eq(nbsc_w(cx, 9), 7) * nbsc_eq(nbsc_pieces(nbsc_w(cx, 10)), nbsc_w(cx, 11))
@@ -357,20 +204,42 @@ pub fn nbsc_loops(cx: i64, w: i64, end: i64, p: i64, bytes: i64, way: i64, rows:
     // Row y of the box: the bindings, then the begin and the bound of the inner loop.
     let mut env: i64 = nbsc_bind(0, y, nbsa_add(y0, nbsa_atom(nbsa_y()), 1), 0, 0);
     let mut j: i64 = 0;
+    let mut hit: i64 = 0;
     while j < k - 1 {
         let s: i64 = nbsc_stmt(body, j);
         if nblc_f(s, 0) != ast_let() {
-            return 0;
+            hit = 1;
+            j = k - 1;
+        } else {
+            env = nbsc_body_let(cx, s, env, y, hy, x);
+            if env < 0 {
+                hit = 1;
+                j = k - 1;
+            }
+            j = j + 1;
         }
-        env = nbsc_body_let(cx, s, env, y, hy, x);
-        if env < 0 {
-            return 0;
-        }
-        j = j + 1;
+    }
+    if hit == 1 {
+        return 0;
     }
     let lo: i64 = nbsc_eval(cx, nblc_f(start, 5), env);
     let hi: i64 = nbsc_eval(cx, hx, env);
-    if (lo == 0) as i64 + (hi == 0) as i64 + (y0 == 0) as i64 + (top == 0) as i64 != 0 {
+    let mut is: i64 = 0;
+    let mut is1: i64 = 0;
+    if lo == 0 {
+        is1 = 1;
+    } else if hi == 0 {
+        is1 = 1;
+    }
+    if is1 == 1 {
+        is = 1;
+    } else if y0 == 0 {
+        is = 1;
+    }
+    if is == 1 {
+        return 0;
+    }
+    if top == 0 {
         return 0;
     }
     if nbsc_moves(cx, lo) + nbsc_moves(cx, hi) != 0 {

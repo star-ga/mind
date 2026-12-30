@@ -267,31 +267,63 @@ pub fn nbrk_two(x: i64, pack: i64, wide: i64, more: i64, far: i64) -> i64 {
     let op: i64 = nbrk_next(x, 1);
     let m: i64 = nbrk_next(x, 1);
     let reg: i64 = ((m >> 3) & 7) + more * 8;
-    if (op == 182) as i64 + (op == 183) as i64 != 0 {
+    let mut is1: i64 = 0;
+    if op == 182 {
+        is1 = 1;
+    } else if op == 183 {
+        is1 = 1;
+    }
+    if is1 == 1 {
         // With 66 in front the processor writes the low 16 bits alone.
-        if (m >= 192) as i64 + pack != 0 {
+        let mut is: i64 = 0;
+        if m >= 192 {
+            is = 1;
+        }
+        if is + pack != 0 {
             return nbrk_stop(x);
         }
         return nbrk_set(x, 4 + reg, nbrk_value(x, m, far, op - 181));
     }
-    if (op == 175) as i64 * (wide == 1) as i64 * (pack == 0) as i64 == 1 {
-        return nbrk_put(x, reg, nbrk_reg(x, reg) * nbrk_value(x, m, far, 8), 0);
+    if op == 175 {
+        if wide == 1 {
+            if pack == 0 {
+                return nbrk_put(x, reg, nbrk_reg(x, reg) * nbrk_value(x, m, far, 8), 0);
+            }
+        }
     }
     if reg > 1 {
         return nbrk_stop(x);
     }
     let d: i64 = 20 + reg * 2;
-    if (op == 17) as i64 * (pack + wide == 0) as i64 * (m < 192) as i64 * (nbrk_is_slot(m) == 0) as i64 == 1 {
-        let a: i64 = nbrk_address(x, m, far);
-        let _l: i64 = nbrk_store(x, a, nblc_f(x, d), 8);
-        return nbrk_store(x, a + 8, nblc_f(x, d + 1), 8);
+    if op == 17 {
+        if pack + wide == 0 {
+            if m < 192 {
+                if nbrk_is_slot(m) == 0 {
+                    let a: i64 = nbrk_address(x, m, far);
+                    let _l: i64 = nbrk_store(x, a, nblc_f(x, d), 8);
+                    return nbrk_store(x, a + 8, nblc_f(x, d + 1), 8);
+                }
+            }
+        }
     }
-    if (op == 110) as i64 * (pack * wide == 1) as i64 * (m >= 192) as i64 == 1 {
-        let _s: i64 = nbrk_set(x, d + 1, 0);
-        return nbrk_set(x, d, nbrk_reg(x, (m & 7) + far * 8));
+    if op == 110 {
+        if pack * wide == 1 {
+            if m >= 192 {
+                let _s: i64 = nbrk_set(x, d + 1, 0);
+                return nbrk_set(x, d, nbrk_reg(x, (m & 7) + far * 8));
+            }
+        }
     }
-    if (op == 108) as i64 * (pack == 1) as i64 * (m >= 192) as i64 * ((m & 7) < 2) as i64 * (far == 0) as i64 == 1 {
-        return nbrk_set(x, d + 1, nblc_f(x, 20 + (m & 7) * 2));
+    if op == 108 {
+        if pack == 1 {
+            if m >= 192 {
+                if (m & 7) < 2 {
+                    if far == 0 {
+                        return nbrk_set(x, d + 1, nblc_f(x, 20 + (m & 7) * 2));
+                    }
+                }
+            }
+        }
     }
     nbrk_stop(x)
 }

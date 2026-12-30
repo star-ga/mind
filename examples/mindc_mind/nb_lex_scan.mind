@@ -108,11 +108,10 @@ pub fn scan_ident_leaf(buf: i64, i: i64, hi: i64) -> i64 {
     let mut p: i64 = i;
     while p < lim {
         let c: i64 = __mind_load_i8(buf + p);
-        let mask: i64 = if c < 64 {
-            low
-        } else {
-            high * (c < 128)
-        };
+        let mut mask: i64 = low;
+        if c >= 64 {
+            mask = high * (c < 128);
+        }
         if ((mask >> (c & 63)) & 1) == 0 {
             lim = p;
         }

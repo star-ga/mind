@@ -116,7 +116,7 @@ pub fn nbhc_lose(w: i64, m: i64) -> i64 {
     while r != 0 {
         if (r & 1) == 1 {
             let _d: i64 = nbhc_empty(w, __mind_load_i64(h), bit);
-            __mind_store_i64(h, 0)
+            let _s: i64 = __mind_store_i64(h, 0);
         }
         r = r >> 1;
         bit = bit + bit;
@@ -266,7 +266,7 @@ pub fn nbhc_families(hp: i64, w: i64, ns: i64) -> i64 {
         let r: i64 = nbhc_root(hp, i);
         if r != i {
             __mind_store_i64(next + i * 8, __mind_load_i64(first + r * 8));
-            __mind_store_i64(first + r * 8, i)
+            let _s: i64 = __mind_store_i64(first + r * 8, i);
         }
         i = i + 1;
     }

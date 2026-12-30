@@ -64,7 +64,13 @@ pub fn nbca_whole(m: i64, f: i64, body: i64, k: i64, lo: i64, hi: i64) -> i64 {
     while i < nblc_f(f, 6) / 2 {
         let p: i64 = nblc_f(nblc_f(f, 4), i);
         if nblc_hits(buf, nblc_f(p, 3), lo, hi) == 1 {
-            ok = nblc_f(p, 4) != 0 && nbrz_keeps(buf, nblc_f(p, 4)) == 1;
+            let mut is: i64 = 0;
+            if nblc_f(p, 4) != 0 {
+                if nbrz_keeps(buf, nblc_f(p, 4)) == 1 {
+                    is = 1;
+                }
+            }
+            ok = is == 1;
         }
         i = i + 1;
     }

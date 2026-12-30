@@ -38,24 +38,28 @@ from _selfhost_sources import core_limit_argv
 MARK = "cf-oracle-child-ok"
 # Headroom for the machine, no promise to a user. An oracle allocation failure is a failed
 # check, never a reason for a higher limit without a new measurement.
-# 2026-12-23, whole-compiler self-emit, source of 3,894,348 B, glibc.malloc.check=3, steps of
-# 128 MiB: 2048 MiB stops, 2176 MiB is the first green step (peak address space 2140 MiB, peak
-# resident 1228 MiB). The limit is that step plus 256 MiB. It was 1792 MiB for a smaller source.
-# No workflow and no script gives this smoke a memory cgroup; the resident peak fits in 2 GiB.
+# 2026-12-30, the whole compiler text (9,038 functions), glibc.malloc.check=3, steps of 128 MiB. Each limit is the first
+# green step plus 256 MiB:
+#   twin (the front end in MIND writes the mic@3 of the text): 2432 MiB stops, 2560 is green (peak address space 2551 MiB);
+#   self (the library writes the image of the compiler): 4096 MiB stops, 5120 is the first step above the peak (5001 MiB).
+# One limit of 2432 MiB was enough for a text of 3,894,348 B that the front end did not read to its end. The library never
+# gives memory back, a native compiler does. No workflow and no script gives this smoke a memory cgroup.
 # The contract of the bounded native compiler (768 MiB arena, 384 MiB stack, 2 GiB) is another one.
-ORACLE_AS_LIMIT = 2432 << 20
+ORACLE_AS_LIMIT = {"twin": 2816 << 20, "self": 5376 << 20}
+OTHER_AS_LIMIT = 2816 << 20  # the children that write small programs
 
 
 def peak() -> str:
     """The highest resident memory and address space of this process: growth is seen before the limit is met."""
     kb = dict(re.findall(r"^(VmHWM|VmPeak):\s+(\d+) kB", pathlib.Path("/proc/self/status").read_text(), re.M))
     return (f"peak resident {int(kb['VmHWM']) >> 10} MiB, address space {int(kb['VmPeak']) >> 10} of "
-            f"{ORACLE_AS_LIMIT >> 20} MiB")
+            f"{resource.getrlimit(resource.RLIMIT_AS)[0] >> 20} MiB")
 
 
-def child_limits():
+def child_limits(mode: str):
     os.nice(15)
-    resource.setrlimit(resource.RLIMIT_AS, (ORACLE_AS_LIMIT, ORACLE_AS_LIMIT))
+    limit = ORACLE_AS_LIMIT.get(mode, OTHER_AS_LIMIT)
+    resource.setrlimit(resource.RLIMIT_AS, (limit, limit))
 
 
 def strip_comments(src: str) -> str:
@@ -101,7 +105,7 @@ def run_checked_child(smoke: pathlib.Path, mode: str, so: str, out: pathlib.Path
     env = dict(os.environ, LD_PRELOAD=lib, GLIBC_TUNABLES="glibc.malloc.check=3")
     try:
         r = subprocess.run(core_limit_argv([sys.executable, str(smoke), "--so-child", mode, so, str(out)]), env=env,
-                           capture_output=True, timeout=timeout, preexec_fn=child_limits)
+                           capture_output=True, timeout=timeout, preexec_fn=lambda: child_limits(mode))
     except subprocess.TimeoutExpired:
         return False, f"child timed out after {timeout} s"
     tail = (r.stdout + r.stderr).decode(errors="replace").strip().splitlines()[-3:]

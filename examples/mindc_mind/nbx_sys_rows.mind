@@ -124,13 +124,15 @@ pub fn nbsy_only(t: i64) -> i64 {
     }
     let n: i64 = __mind_load_i64(t + 8);
     let mut i: i64 = 0;
+    let mut out: i64 = 1;
     while i < n {
         if nbsy_is(__mind_load_i64(__mind_load_i64(t + 16) + i * 40)) == 0 {
-            return 0;
+            out = 0;
+            i = n;
         }
         i = i + 1;
     }
-    1
+    out
 }
 
 // 1 when k is `__errno_location` of the C library.

@@ -2,7 +2,7 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 //
-// Moves between a register and the frame that do nothing, under native_opt = full. The emitters write each value
+// Moves between a register and the frame that do nothing, at both levels. The emitters write each value
 // into its slot and read it from there, also when the register holds it still:
 //   a load of what its register holds                      goes
 //   a store of what its slot holds already                 goes
@@ -77,7 +77,7 @@ pub fn nbmv_forget(held: i64, mask: i64) -> i64 {
     let mut r: i64 = 0;
     while r < 16 {
         if (mask >> r) % 2 == 1 {
-            __mind_store_i64(held + r * 8, 0)
+            let _s: i64 = __mind_store_i64(held + r * 8, 0);
         }
         r = r + 1;
     }
@@ -94,7 +94,7 @@ pub fn nbmv_store(p: i64, m: i64, e: i64, held: i64, s: i64, r: i64) -> i64 {
     let mut q: i64 = 0;
     while q < 16 {
         if __mind_load_i64(held + q * 8) == s {
-            __mind_store_i64(held + q * 8, 0)
+            let _s: i64 = __mind_store_i64(held + q * 8, 0);
         }
         q = q + 1;
     }
@@ -125,12 +125,19 @@ pub fn nbmv_load(p: i64, m: i64, e: i64, held: i64, s: i64, r: i64) -> i64 {
 
 // The first register that holds the slot s, or -1.
 pub fn nbmv_holder(held: i64, s: i64) -> i64 {
+    let mut out: i64 = 0;
     let mut q: i64 = 0;
+    let mut hit: i64 = 0;
     while q < 16 {
         if __mind_load_i64(held + q * 8) == s {
-            return q;
+            out = q;
+            hit = 1;
+            q = 16;
         }
         q = q + 1;
+    }
+    if hit == 1 {
+        return out;
     }
     0 - 1
 }

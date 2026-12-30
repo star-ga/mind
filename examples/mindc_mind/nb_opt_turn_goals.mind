@@ -124,32 +124,54 @@ pub fn nbtg_whole(all: i64, l: i64) -> i64 {
     let depth: i64 = __mind_load_i64(l + 128);
     let mut left: i64 = ast_aux(body);
     let mut q: i64 = __mind_load_i64(all + 56);
+    let mut hit: i64 = 0;
     while q != front {
         if __mind_load_i64(q + 16) == depth {
             if left == 0 {
-                return 0;
-            }
-            left = left - 1;
-            if __mind_load_i64(list + left * 8) != __mind_load_i64(q + 8) {
-                return 0;
+                hit = 1;
+                q = front;
+            } else {
+                left = left - 1;
+                if __mind_load_i64(list + left * 8) != __mind_load_i64(q + 8) {
+                    hit = 1;
+                    q = front;
+                }
             }
         }
-        q = __mind_load_i64(q);
+        if hit == 0 {
+            q = __mind_load_i64(q);
+        }
     }
-    (left == 0) as i64
+    if hit == 1 {
+        return 0;
+    }
+    let v: i64 = (left == 0) as i64;
+    v
 }
 // The goal of record j of a table of n records. A word of another record names a later one: a table that
 // is full has a word that names its own record, and that function is refused. Then -1.
 pub fn nbtg_goal(jmps: i64, j: i64, n: i64) -> i64 {
     let mut r: i64 = j;
     let mut goal: i64 = __mind_load_i64(jmps + r * 16 + 8);
+    let mut hit: i64 = 0;
     while goal < 0 - 1 {
         let next: i64 = nbtg_other(goal, r);
-        if (next <= r) as i64 + (next >= n) as i64 != 0 {
-            return 0 - 1;
+        let mut is: i64 = 0;
+        if next <= r {
+            is = 1;
+        } else if next >= n {
+            is = 1;
         }
-        r = next;
-        goal = __mind_load_i64(jmps + r * 16 + 8);
+        if is == 1 {
+            hit = 1;
+            goal = 0 - 1;
+        } else {
+            r = next;
+            goal = __mind_load_i64(jmps + r * 16 + 8);
+        }
+    }
+    if hit == 1 {
+        return 0 - 1;
     }
     goal
 }
@@ -205,8 +227,28 @@ pub fn nbtg_read(all: i64, jmps: i64, n: i64, code: String, free: i64) -> i64 {
         let jump: i64 = nbtg_jump(at, end, __mind_load_i64(b));
         if r < known {
             let was: i64 = __mind_load_i64(a + 8);
-            let may: i64 = (was == __mind_load_i64(b + 8)) as i64 | ((was == 0 - 1) as i64 * (r >= free) as i64);
-            if may * (__mind_load_i64(b) == __mind_load_i64(a)) as i64 * (jump == __mind_load_i64(a + 16)) as i64 == 0 {
+            let mut is: i64 = 0;
+            if was == __mind_load_i64(b + 8) {
+                is = 1;
+            }
+            let mut is1: i64 = 0;
+            if was == 0 - 1 {
+                is1 = 1;
+            }
+            let mut is2: i64 = 0;
+            if r >= free {
+                is2 = 1;
+            }
+            let may: i64 = is | (is1 * is2);
+            let mut is3: i64 = 0;
+            if __mind_load_i64(b) == __mind_load_i64(a) {
+                is3 = 1;
+            }
+            let mut is4: i64 = 0;
+            if jump == __mind_load_i64(a + 16) {
+                is4 = 1;
+            }
+            if may * is3 * is4 == 0 {
                 ok = nbtg_wrong(a, b, r, n, jump);
             }
         }
@@ -226,7 +268,8 @@ pub fn nbtg_read(all: i64, jmps: i64, n: i64, code: String, free: i64) -> i64 {
 pub fn nbtg_wrong(a: i64, b: i64, r: i64, n: i64, jump: i64) -> i64 {
     let goal: i64 = __mind_load_i64(b + 8);
     let other: i64 = nbtg_other(goal, r);
-    if (goal < 0 - 1) as i64 * ((other <= r) as i64 + (other >= n) as i64) != 0 {
+    let c: i64 = (goal < 0 - 1) as i64 * ((other <= r) as i64 + (other >= n) as i64);
+    if c != 0 {
         __mind_store_i64(b + 8, __mind_load_i64(a + 8))
     }
     if jump == 0 {
@@ -265,16 +308,45 @@ pub fn nbtg_end(all: i64, l: i64, jmps: i64, n: i64, code: String) -> i64 {
         if __mind_load_i64(q + 24) == l {
             let k: i64 = __mind_load_i64(q + 32);
             let next: i64 = h + turned * (x - h);
-            let goal: i64 = e + (__mind_load_i64(q + 16) == 2) as i64 * (next - e);
-            ok = ok * nbtg_move(all, k, goal) * (__mind_load_i64(jmps + k * 16) == __mind_load_i64(q + 8) + 1) as i64;
+            let mut is: i64 = 0;
+            if __mind_load_i64(q + 16) == 2 {
+                is = 1;
+            }
+            let goal: i64 = e + is * (next - e);
+            let v: i64 = ok * nbtg_move(all, k, goal);
+            let mut is1: i64 = 0;
+            if __mind_load_i64(jmps + k * 16) == __mind_load_i64(q + 8) + 1 {
+                is1 = 1;
+            }
+            ok = v * is1;
         }
         q = nbtg_before(q, h);
     }
     ok = ok * nbtg_read(all, jmps, n, code, n);
     if turned == 0 {
         let back: i64 = __mind_load_i64(all + 24) + known * 24;
-        let one: i64 = (n == known + 1) as i64 * (e == x + 5) as i64 * (__mind_load_i64(back) == x + 1) as i64;
-        if one * (__mind_load_i64(back + 8) == h) as i64 * (__mind_load_i64(back + 16) == 233) as i64 == 1 {
+        let mut is2: i64 = 0;
+        if n == known + 1 {
+            is2 = 1;
+        }
+        let mut is3: i64 = 0;
+        if e == x + 5 {
+            is3 = 1;
+        }
+        let mut is4: i64 = 0;
+        if __mind_load_i64(back) == x + 1 {
+            is4 = 1;
+        }
+        let one: i64 = is2 * is3 * is4;
+        let mut is5: i64 = 0;
+        if __mind_load_i64(back + 8) == h {
+            is5 = 1;
+        }
+        let mut is6: i64 = 0;
+        if __mind_load_i64(back + 16) == 233 {
+            is6 = 1;
+        }
+        if one * is5 * is6 == 1 {
             return ok;
         }
         ok = 0;
@@ -283,10 +355,19 @@ pub fn nbtg_end(all: i64, l: i64, jmps: i64, n: i64, code: String) -> i64 {
     let mut r: i64 = known;
     while r < n {
         let site: i64 = __mind_load_i64(jmps + r * 16);
-        ok = ok * (site > x) as i64 * (site + 4 <= e) as i64;
+        let mut is7: i64 = 0;
+        if site > x {
+            is7 = 1;
+        }
+        let mut is8: i64 = 0;
+        if site + 4 <= e {
+            is8 = 1;
+        }
+        ok = ok * is7 * is8;
         r = r + 1;
     }
-    ok * (n > known) as i64
+    let v1: i64 = ok * (n > known) as i64;
+    v1
 }
 // The exit that was noted before q, or 0 when it stands in front of place h.
 pub fn nbtg_before(q: i64, h: i64) -> i64 {

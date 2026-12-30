@@ -1,0 +1,257 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The second reading of the neighbour columns, part 6b: the limits of a name and the size that a sum can reach.
+// PART RULE: intrinsics and other parts only.
+
+import nb_loop_fill_node;
+import nb_loop_fill_ranges;
+import nb_opt_cols_check_facts;
+import nb_opt_cols_check_tree;
+import nb_opt_licm_scan;
+
+// 1 iff fact f may be used for a question of this kind.
+pub fn nbcv_counts(cv: i64, f: i64, kind: i64) -> i64 {
+    if nblc_f(f, 0) == kind {
+        return 1;
+    }
+    if kind != 2 {
+        return 0;
+    }
+    if nblc_f(f, 2) != 0 {
+        return nbcv_has_not(cv, nblc_f(f, 1), nbcv_g(cv, 4)) * nbcv_has_not(cv, nblc_f(f, 2), nbcv_g(cv, 4));
+    }
+    nbcv_has_not(cv, nblc_f(f, 1), nbcv_g(cv, 4))
+}
+// 1 iff the name is not in p, nor in the operand of an atom in p. An atom that is a tree can hold it: no.
+pub fn nbcv_has_not(cv: i64, p: i64, leaf: i64) -> i64 {
+    let mut ok: i64 = 1;
+    let mut i: i64 = 0;
+    while i < nbfp_len(p) {
+        let t: i64 = nbfp_at(p, i);
+        let mut n: i64 = 0;
+        if __mind_load_i64(t) != 0 {
+            n = __mind_load_i64(t + 8);
+        }
+        let mut j: i64 = 0;
+        let mut q1: i64 = 0;
+        if j < n {
+            if ok == 1 {
+                q1 = 1;
+            }
+        }
+        while q1 == 1 {
+            ok = nbcv_not_in(cv, __mind_load_i64(t + 16 + j * 8), leaf);
+            j = j + 1;
+            let mut is: i64 = 0;
+            if j < n {
+                if ok == 1 {
+                    is = 1;
+                }
+            }
+            q1 = is == 1;
+        }
+        i = i + 1;
+    }
+    ok
+}
+pub fn nbcv_not_in(cv: i64, x: i64, leaf: i64) -> i64 {
+    let mut out: i64 = 0;
+    let l: i64 = nbcv_g(cv, 38);
+    let mut i: i64 = 0;
+    let mut hit: i64 = 0;
+    while i < nbfn_len(l) {
+        let a: i64 = nbfn_at(l, i);
+        if nbcv_name_is(cv, x, nblc_f(a, 4)) == 1 {
+            if nblc_f(a, 0) == 0 {
+                out = 0;
+            } else {
+                out = nbcv_has_not(cv, nblc_f(a, 2), leaf);
+            }
+            hit = 1;
+            i = nbfn_len(l);
+        }
+        i = i + 1;
+    }
+    if hit == 1 {
+        return out;
+    }
+    1 - nbcv_name_is(cv, x, leaf)
+}
+// The number c when p is c + sign * leaf, else a number below all limits.
+pub fn nbcv_alone(cv: i64, p: i64, leaf: i64, sign: i64) -> i64 {
+    let d: i64 = nbfp_sum(nbcv_g(cv, 1), p, nbcv_of_name(cv, leaf), 0 - sign);
+    let q1: i64 = __mind_load_i64(d) == 0 || nbfp_is_number(d, 0) == 0;
+    if q1 == 1 {
+        return 0 - nbcv_far();
+    }
+    nbfp_number(d)
+}
+// The smallest U >= 0 of a term U - leaf, or -1. Such a term alone says leaf <= U.
+pub fn nbcv_top(cv: i64, leaf: i64, kind: i64) -> i64 {
+    let l: i64 = nbcv_g(cv, 36);
+    let mut up: i64 = 0 - 1;
+    let mut i: i64 = 0;
+    while i < nbfn_len(l) {
+        let f: i64 = nbfn_at(l, i);
+        let mut q1: i64 = 0;
+        if nblc_f(f, 2) == 0 {
+            if nbcv_counts(cv, f, kind) == 1 {
+                q1 = 1;
+            }
+        }
+        if q1 == 1 {
+            let u: i64 = nbcv_alone(cv, nblc_f(f, 1), leaf, 0 - 1);
+            let mut q2: i64 = 0;
+            if up < 0 {
+                q2 = 1;
+            } else if u < up {
+                q2 = 1;
+            }
+            let mut q3: i64 = 0;
+            if u >= 0 {
+                if q2 == 1 {
+                    q3 = 1;
+                }
+            }
+            if q3 == 1 {
+                up = u;
+            } else {
+                up = up;
+            }
+        }
+        i = i + 1;
+    }
+    up
+}
+// The size that the name can reach for a question of this kind, by the two terms of the head.
+pub fn nbcv_limit(cv: i64, leaf: i64, kind: i64) -> i64 {
+    let l: i64 = nbcv_g(cv, 36);
+    let up: i64 = nbcv_top(cv, leaf, kind);
+    let mut low: i64 = 0 - nbcv_far();
+    let mut i: i64 = 0;
+    while i < nbfn_len(l) {
+        let f: i64 = nbfn_at(l, i);
+        let mut q1: i64 = 0;
+        if nblc_f(f, 2) == 0 {
+            if nbcv_counts(cv, f, kind) == 1 {
+                q1 = 1;
+            }
+        }
+        if q1 == 1 {
+            let m: i64 = nbcv_alone(cv, nblc_f(f, 1), leaf, 1);
+            let mut q2: i64 = 0;
+            if m > 0 - nbcv_far() {
+                if 0 - m > low {
+                    q2 = 1;
+                }
+            }
+            if q2 == 1 {
+                low = 0 - m;
+            } else {
+                low = low;
+            }
+        }
+        i = i + 1;
+    }
+    let q3: i64 = up < 0 || low <= 0 - nbcv_far();
+    let q4: i64 = q3 == 1 || low > up;
+    if q4 == 1 {
+        return nbcv_far();
+    }
+    if up > 0 - low {
+        up
+    } else {
+        0 - low
+    }
+}
+// The size that atom or name x can reach. `a >> v` and `a / v` are not larger than a, `a % v` is below v.
+pub fn nbcv_size_name(cv: i64, x: i64, kind: i64) -> i64 {
+    let mut out: i64 = 0;
+    let buf: i64 = nbcv_g(cv, 1);
+    let l: i64 = nbcv_g(cv, 38);
+    let mut i: i64 = 0;
+    let mut hit: i64 = 0;
+    while i < nbfn_len(l) {
+        let a: i64 = nbfn_at(l, i);
+        if nblc_hits(buf, x, nblc_f(nblc_f(a, 4), 1), nblc_f(nblc_f(a, 4), 2)) == 1 {
+            if nblc_f(a, 0) == 0 {
+                out = nbcv_far();
+                hit = 1;
+                i = nbfn_len(l);
+            } else {
+                let s: i64 = nbcv_size(cv, nblc_f(a, 2), kind);
+                let mut q1: i64 = 0;
+                if nblc_f(a, 0) == 16 {
+                    if s < nbcv_far() {
+                        q1 = 1;
+                    }
+                }
+                if q1 == 1 {
+                    out = nblc_f(a, 1);
+                } else {
+                    out = s;
+                }
+                hit = 1;
+                i = nbfn_len(l);
+            }
+        }
+        i = i + 1;
+    }
+    if hit == 1 {
+        return out;
+    }
+    nbcv_limit(cv, x, kind)
+}
+// The size that p can reach; 2^62 and more is answered as 2^62.
+pub fn nbcv_size(cv: i64, p: i64, kind: i64) -> i64 {
+    if __mind_load_i64(p) == 0 {
+        return nbcv_far();
+    }
+    let mut all: i64 = 0;
+    let mut i: i64 = 0;
+    while i < nbfp_len(p) {
+        let t: i64 = nbfp_at(p, i);
+        let c: i64 = __mind_load_i64(t);
+        let mut s: i64 = c;
+        if c < 0 {
+            s = 0 - c;
+        }
+        let mut j: i64 = 0;
+        let mut q1: i64 = 0;
+        if j < __mind_load_i64(t + 8) {
+            if c != 0 {
+                q1 = 1;
+            }
+        }
+        while q1 == 1 {
+            s = nbcv_times_far(s, nbcv_size_name(cv, __mind_load_i64(t + 16 + j * 8), kind));
+            j = j + 1;
+            let mut is: i64 = 0;
+            if j < __mind_load_i64(t + 8) {
+                if c != 0 {
+                    is = 1;
+                }
+            }
+            q1 = is == 1;
+        }
+        if s >= nbcv_far() - all {
+            all = nbcv_far();
+        } else {
+            all = all + s;
+        }
+        i = i + 1;
+    }
+    all
+}
+pub fn nbcv_times_far(a: i64, b: i64) -> i64 {
+    let q1: i64 = a == 0 || b == 0;
+    if q1 == 1 {
+        return 0;
+    }
+    if b >= nbcv_far() / a {
+        return nbcv_far();
+    }
+    a * b
+}

@@ -268,13 +268,15 @@ pub fn nbvg_no_value(k: i64) -> i64 {
 // 1 when control never goes past the first n statements at sa.
 pub fn nbvg_leaves_list(sa: i64, n: i64) -> i64 {
     let mut i: i64 = 0;
+    let mut out: i64 = 0;
     while i < n {
         if nbvg_leaves(__mind_load_i64(sa + i * 8)) == 1 {
-            return 1;
+            out = 1;
+            i = n;
         }
         i = i + 1;
     }
-    0
+    out
 }
 
 pub fn nbvg_leaves(node: i64) -> i64 {

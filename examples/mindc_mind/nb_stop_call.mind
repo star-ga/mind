@@ -124,23 +124,37 @@ pub fn nbzs_functions(w: i64) -> i64 {
 }
 // The first row behind `c` that is no call of the function at `a`: the rows stand in the order of the image.
 pub fn nbzs_calls_of(w: i64, c: i64, a: i64) -> i64 {
+    let mut out: i64 = 0;
     let mut k: i64 = c;
+    let mut hit: i64 = 0;
     while k < nbzs_g(w, 3) {
         if __mind_load_i64(nbzs_g(w, 5) + __mind_load_i64(nbzs_g(w, 4) + k * 8) * 8) != a {
-            return k;
+            out = k;
+            hit = 1;
+            k = nbzs_g(w, 3);
         }
         k = k + 1;
+    }
+    if hit == 1 {
+        return out;
     }
     k
 }
 // The first place behind `i` that is not in front of byte b.
 pub fn nbzs_places_of(w: i64, i: i64, b: i64) -> i64 {
+    let mut out: i64 = 0;
     let mut k: i64 = i;
+    let mut hit: i64 = 0;
     while k < nbzs_g(w, 9) {
         if __mind_load_i64(nbzs_g(w, 8) + k * 24) >= b {
-            return k;
+            out = k;
+            hit = 1;
+            k = nbzs_g(w, 9);
         }
         k = k + 1;
+    }
+    if hit == 1 {
+        return out;
     }
     k
 }
@@ -280,7 +294,7 @@ pub fn nbzs_ends(w: i64) -> i64 {
             __mind_store_i8(out + at - 11, 53);
             __mind_store_i32(out + at - 10, rest - at + 6);
             __mind_store_i8(out + at - 1, 233);
-            __mind_store_i32(out + at, to - at - 4)
+            let _s: i64 = __mind_store_i32(out + at, to - at - 4);
         }
         i = i + 1;
     }
@@ -289,17 +303,24 @@ pub fn nbzs_ends(w: i64) -> i64 {
 // The place of the rest of len bytes at `from`, for place i. An `assert` of a function that was written into its callers
 // stands at many places with one line: equal rests stand one time.
 pub fn nbzs_rest(w: i64, i: i64, from: i64, len: i64) -> i64 {
+    let mut out: i64 = 0;
     let mut j: i64 = 0;
+    let mut hit: i64 = 0;
     while j < i {
         let place: i64 = nbzs_g(w, 8) + j * 24;
         let at: i64 = __mind_load_i64(place + 16);
         let old: i64 = nbzs_g(w, 0) + __mind_load_i64(place);
         if at * nbpr_is(nbpr_i32(old + 8) - 38, len) > 0 {
             if nbzc_equal(old + 76, from, len) == 1 {
-                return at - 6 + nbpr_i32(nbzs_g(w, 10) + at - 10);
+                out = at - 6 + nbpr_i32(nbzs_g(w, 10) + at - 10);
+                hit = 1;
+                j = i;
             }
         }
         j = j + 1;
+    }
+    if hit == 1 {
+        return out;
     }
     nbzs_put(w, from, len)
 }
@@ -333,7 +354,7 @@ pub fn nbzs_move(w: i64) -> i64 {
     while f <= nbzs_g(w, 6) {
         let start: i64 = nbzs_g(w, 5) + f * 8;
         if __mind_load_i64(start) >= 0 {
-            __mind_store_i64(start, __mind_load_i32(nbzs_g(w, 7) + __mind_load_i64(start) * 4) - 1)
+            let _s: i64 = __mind_store_i64(start, __mind_load_i32(nbzs_g(w, 7) + __mind_load_i64(start) * 4) - 1);
         }
         f = f + 1;
     }

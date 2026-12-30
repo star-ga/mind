@@ -55,11 +55,13 @@ pub fn nbzc_rest(base: i64, n: i64, at: i64, old: i64) -> i64 {
 // 1 when the len bytes at a and at b are equal.
 pub fn nbzc_equal(a: i64, b: i64, len: i64) -> i64 {
     let mut i: i64 = 0;
+    let mut out: i64 = 1;
     while i < len {
         if nbpr_byte(a + i) != nbpr_byte(b + i) {
-            return 0;
+            out = 0;
+            i = len;
         }
         i = i + 1;
     }
-    1
+    out
 }

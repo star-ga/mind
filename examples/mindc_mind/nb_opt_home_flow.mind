@@ -59,52 +59,70 @@ pub fn nbhp_moves(hp: i64, s: i64, fin: i64, q: i64, end: i64, k: i64, v: i64) -
     };
     let mut regs: i64 = 0;
     let mut slots: i64 = 0;
+    // The units move at each edge but the way out of the function.
+    let mut n: i64 = 0;
     if k != nbh_k_leave() {
-        let n: i64 = __mind_load_i64(hp + 128);
-        let mut u: i64 = 0;
-        while u < n {
-            let e: i64 = nbh_unit(hp, u);
-            if __mind_load_i64(e + 32) == of {
-                let r: i64 = nbhr_home(__mind_load_i64(e + 24));
-                let slot: i64 = __mind_load_i64(e);
-                if k == nbh_k_close() {
-                    if __mind_load_i64(e + 40) == 1 {
-                        slots = slots + 1;
-                        if nbhx_slot(m, slot) != nbhp_was(m, r) {
-                            return 0;
-                        }
-                    }
-                } else {
-                    regs = regs | (1 << r);
-                    if nbhx_reg(m, r) != nbhp_was(m, 64 + slot) {
-                        return 0;
-                    }
-                }
-            }
-            u = u + 1;
-        }
+        n = __mind_load_i64(hp + 128);
     }
-    if (k == nbh_k_enter()) as i64 + (k == nbh_k_leave()) as i64 == 1 {
-        let mut c: i64 = 0;
-        let mut at: i64 = __mind_load_i64(hp + 16);
-        while c < 5 {
-            if ((kept >> c) & 1) == 1 {
-                let r: i64 = nbhr_home(c);
-                if k == nbh_k_enter() {
+    let mut u: i64 = 0;
+    let mut hit: i64 = 0;
+    while u < n {
+        let e: i64 = nbh_unit(hp, u);
+        if __mind_load_i64(e + 32) == of {
+            let r: i64 = nbhr_home(__mind_load_i64(e + 24));
+            let slot: i64 = __mind_load_i64(e);
+            if k == nbh_k_close() {
+                if __mind_load_i64(e + 40) == 1 {
                     slots = slots + 1;
-                    if nbhx_slot(m, at) != nbhp_was(m, r) {
-                        return 0;
-                    }
-                } else {
-                    regs = regs | (1 << r);
-                    if nbhx_reg(m, r) != nbhp_was(m, 64 + at) {
-                        return 0;
+                    if nbhx_slot(m, slot) != nbhp_was(m, r) {
+                        hit = 1;
+                        u = n;
                     }
                 }
-                at = at + 1;
+            } else {
+                regs = regs | (1 << r);
+                if nbhx_reg(m, r) != nbhp_was(m, 64 + slot) {
+                    hit = 1;
+                    u = n;
+                }
             }
-            c = c + 1;
         }
+        u = u + 1;
+    }
+    if hit == 1 {
+        return 0;
+    }
+    // The five kept registers move on the way in and on the way out only.
+    let mut c: i64 = 5;
+    let mut at: i64 = 0;
+    let c1: i64 = (k == nbh_k_enter()) as i64 + (k == nbh_k_leave()) as i64;
+    if c1 == 1 {
+        c = 0;
+        at = __mind_load_i64(hp + 16);
+    }
+    let mut hit1: i64 = 0;
+    while c < 5 {
+        if ((kept >> c) & 1) == 1 {
+            let r: i64 = nbhr_home(c);
+            if k == nbh_k_enter() {
+                slots = slots + 1;
+                if nbhx_slot(m, at) != nbhp_was(m, r) {
+                    hit1 = 1;
+                    c = 5;
+                }
+            } else {
+                regs = regs | (1 << r);
+                if nbhx_reg(m, r) != nbhp_was(m, 64 + at) {
+                    hit1 = 1;
+                    c = 5;
+                }
+            }
+            at = at + 1;
+        }
+        c = c + 1;
+    }
+    if hit1 == 1 {
+        return 0;
     }
     if k != nbh_k_leave() {
         if nbhp_kept_ok(hp, regs) == 0 {
@@ -211,7 +229,8 @@ pub fn nbhp_raw(hp: i64, s: i64, p: i64, len: i64, stops: i64, fin: i64, ic: i64
         return 0;
     }
     let op: i64 = __mind_load_i64(x);
-    if (op == 232) as i64 + nbhr_by_r11(x, code) == 1 {
+    let c: i64 = (op == 232) as i64 + nbhr_by_r11(x, code);
+    if c == 1 {
         // Arguments: rdi, rsi, rdx, rcx, r8, r9 and xmm0..xmm7, and the r11 of `call [r11]`.
         // Results: rax and xmm0.
         if (j & loaded & 16714694) != 0 {
@@ -234,7 +253,8 @@ pub fn nbhp_raw(hp: i64, s: i64, p: i64, len: i64, stops: i64, fin: i64, ic: i64
         __mind_store_i64(s + 40, 1);
         return 1;
     }
-    if (op == 233) as i64 + (op == 235) as i64 == 1 {
+    let c1: i64 = (op == 233) as i64 + (op == 235) as i64;
+    if c1 == 1 {
         let ok: i64 = nbhp_jump(hp, s, p, n + nbhr_int(code, __mind_load_i64(x + 80), n - __mind_load_i64(x + 80)), j);
         let _e: i64 = nbhp_ends(s);
         return ok;
@@ -256,7 +276,15 @@ pub fn nbhp_raw(hp: i64, s: i64, p: i64, len: i64, stops: i64, fin: i64, ic: i64
     }
     if (r & j) != 0 {
         // Of a register that setcc wrote the low byte is the same, and of rax perhaps ah too.
-        let small: i64 = (op == 4022) as i64 * (__mind_load_i64(x + 32) >= 0) as i64 + nbhp_al_ah(s, x, code, op);
+        let mut is: i64 = 0;
+        if op == 4022 {
+            is = 1;
+        }
+        let mut is1: i64 = 0;
+        if __mind_load_i64(x + 32) >= 0 {
+            is1 = 1;
+        }
+        let small: i64 = is * is1 + nbhp_al_ah(s, x, code, op);
         if (r & (j ^ low)) + 1 - small != 0 {
             return 0;
         }
@@ -295,13 +323,15 @@ pub fn nbhp_flag(s: i64, x: i64, w: i64, j: i64) -> i64 {
     if (j & nbhr_flags()) != 0 {
         return 0;
     }
-    if (__mind_load_i64(x + 32) >= 4) as i64 * (__mind_load_i64(x + 16) == 0) as i64 == 1 {
-        // A second byte: ah behind al, and no other.
-        if __mind_load_i64(x + 32) != 4 {
-            return 0;
+    if __mind_load_i64(x + 32) >= 4 {
+        if __mind_load_i64(x + 16) == 0 {
+            // A second byte: ah behind al, and no other.
+            if __mind_load_i64(x + 32) != 4 {
+                return 0;
+            }
+            __mind_store_i64(s + 112, __mind_load_i64(s + 112) | 1099511627776);
+            return 1;
         }
-        __mind_store_i64(s + 112, __mind_load_i64(s + 112) | 1099511627776);
-        return 1;
     }
     if (j & w) != 0 {
         __mind_store_i64(s + 32, (j | w) ^ w);
@@ -326,8 +356,18 @@ pub fn nbhp_raw_slot(s: i64, x: i64) -> i64 {
 }
 // `sub rsp,frame` of the prologue: the final frame has room for the values and the saves.
 pub fn nbhp_frame_ok(hp: i64, x: i64, op: i64, p: i64, fin: i64) -> i64 {
-    if (op != 129) as i64 + (__mind_load_i64(x + 32) != 4) as i64 + (p >= __mind_load_i64(hp + 176)) as i64 != 0 {
+    let mut is: i64 = 0;
+    if op != 129 {
+        is = 1;
+    } else if __mind_load_i64(x + 32) != 4 {
+        is = 1;
+    }
+    if is == 1 {
         return 1;
     }
-    (nbhr_int(fin, 3, 4) >= 8 * (__mind_load_i64(hp + 16) + nbhp_bits(__mind_load_i64(hp + 168) & 31))) as i64
+    if p >= __mind_load_i64(hp + 176) {
+        return 1;
+    }
+    let v: i64 = (nbhr_int(fin, 3, 4) >= 8 * (__mind_load_i64(hp + 16) + nbhp_bits(__mind_load_i64(hp + 168) & 31))) as i64;
+    v
 }

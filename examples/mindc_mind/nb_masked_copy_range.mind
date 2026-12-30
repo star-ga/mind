@@ -1,0 +1,69 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The second reading of the column rule (nb_masked_copy_read.mind), the ranges: what a comparison says about a value that lies
+// between two numbers.
+// PART RULE: intrinsics and other parts only.
+
+// ---- the key in a range ----
+// The truth of `x OP v` for each x of lo to hi: 1 or 0, or 2 when it is not the same for all.
+pub fn nbsq_range(op: i64, lo: i64, hi: i64, v: i64) -> i64 {
+    if op == 5 {
+        return nbsq_below(lo, hi, v);
+    }
+    if op == 9 {
+        return nbsq_not(nbsq_below(lo, hi, v));
+    }
+    if op == 6 {
+        return nbsq_above(lo, hi, v);
+    }
+    if op == 8 {
+        return nbsq_not(nbsq_above(lo, hi, v));
+    }
+    if op == 7 {
+        return nbsq_equal(lo, hi, v);
+    }
+    if op == 10 {
+        return nbsq_not(nbsq_equal(lo, hi, v));
+    }
+    2
+}
+pub fn nbsq_not(x: i64) -> i64 {
+    if x == 2 {
+        return 2;
+    }
+    1 - x
+}
+// `x < v`
+pub fn nbsq_below(lo: i64, hi: i64, v: i64) -> i64 {
+    if hi < v {
+        return 1;
+    }
+    if lo >= v {
+        return 0;
+    }
+    2
+}
+// `x > v`
+pub fn nbsq_above(lo: i64, hi: i64, v: i64) -> i64 {
+    if lo > v {
+        return 1;
+    }
+    if hi <= v {
+        return 0;
+    }
+    2
+}
+pub fn nbsq_equal(lo: i64, hi: i64, v: i64) -> i64 {
+    if hi < v {
+        return 0;
+    }
+    if lo > v {
+        return 0;
+    }
+    if lo == hi {
+        return 1;
+    }
+    2
+}

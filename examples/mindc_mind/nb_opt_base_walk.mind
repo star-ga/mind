@@ -1,0 +1,113 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// One base for several accesses (nb_opt_base.mind), the walk that puts the name of the base into the addresses of a group.
+// PART RULE: intrinsics and other parts only.
+
+import nb_ast;
+import nb_opt_base;
+import nb_opt_base_sum;
+import nb_opt_disp;
+import nb_opt_hoist;
+import nb_opt_licm_facts;
+import nb_paren;
+
+// Node e with the hidden name in the place of the sum of each access, or of each value.
+pub fn nbob_x(cx: i64, e: i64) -> i64 {
+    if e == 0 {
+        return 0;
+    }
+    let k: i64 = ast_kind(e);
+    if k == ast_call() {
+        return nbob_call(cx, e);
+    }
+    if k == ast_block() {
+        return nbob_list(cx, e, 3, 0);
+    }
+    if k == ast_binop() {
+        if nbob_g(cx, 6) == 1 {
+            if nbob_same(nbob_g(cx, 0), e, nbob_g(cx, 4)) == 1 {
+                let _h: i64 = nbob_s(cx, 3, nbob_g(cx, 3) + 1);
+                return nbob_g(cx, 5);
+            }
+            if nbob_rest(nbob_g(cx, 0), e, nbob_g(cx, 4)) == 1 {
+                let _r: i64 = nbob_s(cx, 7, nbob_g(cx, 7) + 1);
+                return nbob_from(e, nbob_g(cx, 5));
+            }
+        }
+    }
+    if (k - ast_binop()) * (k - ast_while()) == 0 {
+        return nbob_kid(cx, nbob_kid(cx, e, 3), 4);
+    }
+    if (k - ast_let()) * (k - ast_assign()) == 0 {
+        return nbob_kid(cx, e, 5);
+    }
+    if (k - ast_return()) * (k - ast_paren()) * (k - ast_neg()) * (k - ast_not()) * (k - ast_cast()) == 0 {
+        return nbob_kid(cx, e, 3);
+    }
+    if k == ast_if() {
+        return nbob_kid(cx, nbob_kid(cx, nbob_kid(cx, e, 3), 4), 5);
+    }
+    e
+}
+pub fn nbob_kid(cx: i64, e: i64, k: i64) -> i64 {
+    nbht_put(e, k, nbob_x(cx, nbl_f(e, k)))
+}
+// The list in word `at` of e from element `first` on.
+pub fn nbob_list(cx: i64, e: i64, at: i64, first: i64) -> i64 {
+    let n: i64 = ast_aux(e);
+    let a: i64 = nbl_f(e, at);
+    let out: i64 = __mind_alloc(n * 8 + 8);
+    let mut odd: i64 = 0;
+    let mut i: i64 = 0;
+    while i < n {
+        let c: i64 = __mind_load_i64(a + i * 8);
+        let mut r: i64 = c;
+        if i >= first {
+            r = nbob_x(cx, c);
+        }
+        __mind_store_i64(out + i * 8, r);
+        odd = odd | (r - c);
+        i = i + 1;
+    }
+    if odd == 0 {
+        return e;
+    }
+    nbl_with(e, at, out)
+}
+// An intrinsic that is no access can read the form of an argument, so it stays as it is written.
+pub fn nbob_call(cx: i64, e: i64) -> i64 {
+    let buf: i64 = nbob_g(cx, 0);
+    if nbob_access(buf, e) == 0 {
+        let p: i64 = buf + ast_span_lo(ast_child0(e));
+        if (__mind_load_i64(p) & 72057594037927935) == 26850548165467999 {
+            return e;
+        }
+        return nbob_list(cx, e, 4, 0);
+    }
+    if nbob_g(cx, 6) == 1 {
+        return nbob_list(cx, e, 4, 0);
+    }
+    let a: i64 = __mind_load_i64(ast_child1(e));
+    if nbob_same(buf, nbob_base(buf, a), nbob_g(cx, 4)) == 0 {
+        return nbob_list(cx, e, 4, 0);
+    }
+    let _h: i64 = nbob_s(cx, 3, nbob_g(cx, 3) + 1);
+    let sum: i64 = paren_inner(a);
+    let side: i64 = nbad_sum(buf, sum);
+    let args: i64 = __mind_alloc(ast_aux(e) * 8);
+    let mut i: i64 = 1;
+    while i < ast_aux(e) {
+        __mind_store_i64(args + i * 8, nbob_x(cx, __mind_load_i64(ast_child1(e) + i * 8)));
+        i = i + 1;
+    }
+    let mut v: i64 = 0;
+    if side == 0 {
+        v = nbob_g(cx, 5);
+    } else {
+        v = nbl_with(sum, 2 + side, nbob_g(cx, 5));
+    }
+    __mind_store_i64(args, v);
+    nbl_with(e, 4, args)
+}

@@ -56,12 +56,20 @@ pub fn nbsc_bind(env: i64, leaf: i64, sum: i64, free: i64, e: i64) -> i64 {
     f
 }
 pub fn nbsc_find(cx: i64, env: i64, leaf: i64) -> i64 {
+    let mut out: i64 = 0;
     let mut f: i64 = env;
+    let mut hit: i64 = 0;
     while f != 0 {
         if nblc_hits(nbsc_w(cx, 0), leaf, __mind_load_i64(f + 8), __mind_load_i64(f + 16)) == 1 {
-            return f;
+            out = f;
+            hit = 1;
+            f = 0;
+        } else {
+            f = __mind_load_i64(f);
         }
-        f = __mind_load_i64(f);
+    }
+    if hit == 1 {
+        return out;
     }
     0
 }
@@ -285,16 +293,18 @@ pub fn nbsc_learn(cx: i64, e: i64, env: i64) -> i64 {
 // 1 iff a question said it, in these sums.
 pub fn nbsc_said(cx: i64, how: i64, small: i64, large: i64) -> i64 {
     let mut i: i64 = 0;
+    let mut out: i64 = 0;
     while i < nbsc_w(cx, 3) {
         let row: i64 = nbsc_w(cx, 2) + i * 24;
         if __mind_load_i64(row) == how {
             if nbsa_same(__mind_load_i64(row + 8), small) * nbsa_same(__mind_load_i64(row + 16), large) == 1 {
-                return 1;
+                out = 1;
+                i = nbsc_w(cx, 3);
             }
         }
         i = i + 1;
     }
-    0
+    out
 }
 // 1 iff small < large, with their signs: a question said it, or both are numbers of the source.
 pub fn nbsc_below(cx: i64, small: i64, large: i64) -> i64 {
@@ -310,17 +320,23 @@ pub fn nbsc_below(cx: i64, small: i64, large: i64) -> i64 {
 pub fn nbsc_small(cx: i64, s: i64) -> i64 {
     let mut i: i64 = 0;
     let out: i64 = __mind_alloc(8);
+    let mut out1: i64 = 0;
     while i < nbsc_w(cx, 3) {
         let row: i64 = nbsc_w(cx, 2) + i * 24;
         let q: i64 = __mind_load_i64(row + 8);
         if nbsc_eq(__mind_load_i64(row), 1) * nbsa_number(__mind_load_i64(row + 16), out) == 1 {
-            if (__mind_load_i64(out) <= 2147483647) as i64 * nbsc_said(cx, 1, nbsa_num(0), q) * nbsc_side_of(cx, q, s, 0) == 1 {
-                return 1;
+            let mut is: i64 = 0;
+            if __mind_load_i64(out) <= 2147483647 {
+                is = 1;
+            }
+            if is * nbsc_said(cx, 1, nbsa_num(0), q) * nbsc_side_of(cx, q, s, 0) == 1 {
+                out1 = 1;
+                i = nbsc_w(cx, 3);
             }
         }
         i = i + 1;
     }
-    0
+    out1
 }
 pub fn nbsc_side_of(cx: i64, q: i64, s: i64, d: i64) -> i64 {
     if nbsa_same(q, s) == 1 {

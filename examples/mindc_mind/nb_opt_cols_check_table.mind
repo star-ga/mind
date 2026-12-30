@@ -13,6 +13,7 @@ import nb_loop_fill_node;
 import nb_loop_fill_pure;
 import nb_loop_fill_ranges;
 import nb_opt_cols_check_key;
+import nb_opt_cols_check_like;
 import nb_opt_cols_check_tree;
 import nb_opt_cols_check_type;
 import nb_opt_licm_scan;
@@ -32,11 +33,11 @@ pub fn nbcv_one_let(cv: i64, b: i64, i: i64) -> i64 {
         return 0;
     }
     let in_rows: i64 = nbfp_same_word(b, nbcv_g(cv, 11));
-    nbcv_none_before(cv, body, if in_rows == 1 {
-        nbcv_g(cv, 7)
-    } else {
-        i
-    }, x) * nbcv_none_before(cv, b, i, x)
+    let mut v: i64 = i;
+    if in_rows == 1 {
+        v = nbcv_g(cv, 7);
+    }
+    nbcv_none_before(cv, body, v, x) * nbcv_none_before(cv, b, i, x)
 }
 
 pub fn nbcv_none_before(cv: i64, b: i64, i: i64, x: i64) -> i64 {
@@ -52,31 +53,50 @@ pub fn nbcv_none_before(cv: i64, b: i64, i: i64, x: i64) -> i64 {
 // The `let`s of the rows go to list 22, and with those of the head to list 23. A `let` of the head
 // that reads y has its first value, so it is no part of a sum in the rows.
 pub fn nbcv_lets(cv: i64) -> i64 {
+    let mut out: i64 = 0;
     let rows: i64 = nbcv_g(cv, 11);
     let body: i64 = nbcv_g(cv, 6);
     let l: i64 = nbcv_s(cv, 22, nbfn_list(nblc_f(rows, 6) + 1));
     let whole: i64 = nbcv_s(cv, 23, nbfn_list(nblc_f(rows, 6) + nblc_f(body, 6) + 1));
     let mut i: i64 = 0;
+    let mut hit: i64 = 0;
     while i < nblc_f(rows, 6) {
         let s: i64 = nbfc_stmt(rows, i);
         if nbfc_is(s, 6) == 1 {
             if nbcv_one_let(cv, rows, i) == 0 {
-                return nbcv_no(cv, 201);
-            }
-            let _a: i64 = nbfn_add(l, s) + if nbcv_type(cv, nblc_f(s, 3)) == 1 {
-                nbfn_add(whole, s)
+                out = nbcv_no(cv, 201);
+                hit = 1;
+                i = nblc_f(rows, 6);
             } else {
-                0
-            };
+                let v1: i64 = nbfn_add(l, s);
+                let mut v: i64 = 0;
+                if nbcv_type(cv, nblc_f(s, 3)) == 1 {
+                    v = nbfn_add(whole, s);
+                }
+                let _a: i64 = v1 + v;
+            }
         }
         i = i + 1;
+    }
+    if hit == 1 {
+        return out;
     }
     i = 0;
     while i < nbcv_g(cv, 7) {
         let s: i64 = nbfc_stmt(body, i);
         if nbfc_is(s, 6) == 1 {
-            let q1: i64 = nbcv_one_let(cv, body, i) == 1 && nbcv_type(cv, nblc_f(s, 3)) == 1;
-            let q2: i64 = q1 == 1 && nbcv_seen(cv, nblc_f(s, 5), 4, nbcv_g(cv, 9)) == 0;
+            let mut q1: i64 = 0;
+            if nbcv_one_let(cv, body, i) == 1 {
+                if nbcv_type(cv, nblc_f(s, 3)) == 1 {
+                    q1 = 1;
+                }
+            }
+            let mut q2: i64 = 0;
+            if q1 == 1 {
+                if nbcv_seen(cv, nblc_f(s, 5), 4, nbcv_g(cv, 9)) == 0 {
+                    q2 = 1;
+                }
+            }
             if q2 == 1 {
                 let _a: i64 = nbfn_add(whole, s);
             }
@@ -86,142 +106,11 @@ pub fn nbcv_lets(cv: i64) -> i64 {
     1
 }
 
-// ---- the key ----
-// The entries n when e is the key of the rows, else 0.
-pub fn nbcv_key(cv: i64, e: i64) -> i64 {
-    if nbfc_is(e, 3) == 0 {
-        return 0;
-    }
-    let c: i64 = nbfp_skip(nblc_f(e, 3));
-    if nbcv_is_cast(cv, c, 64) == 0 {
-        return 0;
-    }
-    if nbcv_name_is(cv, nblc_f(c, 3), nbcv_g(cv, 12)) == 0 {
-        return 0;
-    }
-    let v: i64 = nbcv_lit(cv, nblc_f(e, 4));
-    let q1: i64 = v < 1 || v > 64;
-    if q1 == 1 {
-        return 0;
-    }
-    if nblc_f(e, 6) == 16 {
-        return v;
-    }
-    let q2: i64 = nblc_f(e, 6) == 11 && ((v + 1) & v) == 0;
-    if q2 == 1 {
-        return v + 1;
-    }
-    0
-}
-
-// ---- one value, two trees ----
-// The number of the `let` of name x among the first n entries of list l, or -1.
-pub fn nbcv_find(cv: i64, l: i64, x: i64, n: i64) -> i64 {
-    if n <= 0 {
-        return 0 - 1;
-    }
-    if nbcv_name_is(cv, x, nblc_f(nbfn_at(l, n - 1), 3)) == 1 {
-        return n - 1;
-    }
-    nbcv_find(cv, l, x, n - 1)
-}
-
-// The code of a narrow type that another pass wrote on the node; 0 and 64 say i64.
-pub fn nbcv_code(e: i64) -> i64 {
-    if nblc_f(e, 7) == 64 {
-        return 0;
-    }
-    nblc_f(e, 7)
-}
-
-// 1 iff the value o of the rows is the value n of the table loop, where the first `lim` `let`s of
-// that loop (list l) stand in front of n.
-pub fn nbcv_like(cv: i64, o: i64, l: i64, n: i64, lim: i64) -> i64 {
-    let a: i64 = nbfp_skip(o);
-    let b: i64 = nbfp_skip(n);
-    let q1: i64 = a == 0 || b == 0;
-    let q2: i64 = q1 == 1 || nbcv_s(cv, 28, nbcv_g(cv, 28) - 1) <= 0;
-    if q2 == 1 {
-        return 0;
-    }
-    let buf: i64 = nbcv_g(cv, 1);
-    if nbcv_hidden(buf, b) >= 20 {
-        let q: i64 = nbcv_find(cv, l, b, lim);
-        if q < 0 {
-            return 0;
-        }
-        return nbcv_plain_let(cv, nbfn_at(l, q)) * nbcv_like(cv, o, l, nblc_f(nbfn_at(l, q), 5), q);
-    }
-    let m: i64 = nbcv_key(cv, a);
-    if m != 0 {
-        return nbcv_is_h(cv, b, 11) * if m >= nbcv_g(cv, 15) {
-            1
-        } else {
-            0
-        };
-    }
-    let rows: i64 = nbcv_g(cv, 22);
-    if nbfc_is(a, 2) == 1 {
-        let q: i64 = nbcv_find(cv, rows, a, nbfn_len(rows));
-        if q >= 0 {
-            return nbcv_like(cv, nblc_f(nbfn_at(rows, q), 5), l, n, lim);
-        }
-    }
-    let k: i64 = nblc_f(a, 0);
-    let q3: i64 = k != nblc_f(b, 0) || nbcv_code(a) != nbcv_code(b);
-    if q3 == 1 {
-        return 0;
-    }
-    if k == 2 {
-        // A name of the head or from in front of it: the rows change y and p only.
-        let q4: i64 = nbcv_name_is(cv, a, nbcv_g(cv, 9)) == 1 || nbcv_name_is(cv, a, nbcv_g(cv, 12)) == 1;
-        if q4 == 1 {
-            return 0;
-        }
-        return nbcv_name_is(cv, a, b);
-    }
-    let q5: i64 = k == 1 || k == 24;
-    if q5 == 1 {
-        return nbcv_eq(cv, a, b);
-    }
-    if k == 14 {
-        return nbcv_like(cv, nblc_f(a, 3), l, nblc_f(b, 3), lim);
-    }
-    if k == 25 {
-        // The same type by its text (`i64`, `u64`, `f64`), and 64 bits wide.
-        let w: i64 = nblc_f(a, 6);
-        let n: i64 = nblc_f(a, 5) - nblc_f(a, 4);
-        let q6: i64 = w != nblc_f(b, 6) || n != nblc_f(b, 5) - nblc_f(b, 4);
-        let q7: i64 = q6 == 1 || (w - 64) * (w - 1064) != 0;
-        if q7 == 1 {
-            return 0;
-        }
-        if nblc_same(buf, nblc_f(a, 4), nblc_f(b, 4), n) == 0 {
-            return 0;
-        }
-        return nbcv_like(cv, nblc_f(a, 3), l, nblc_f(b, 3), lim);
-    }
-    if k == 4 {
-        let c: i64 = nbfn_call_class(buf, a);
-        let q8: i64 = c != nbfn_call_class(buf, b) || (c - 1) * (c - 33) * (c - 34) != 0;
-        if q8 == 1 {
-            return 0;
-        }
-        return nbcv_like(cv, nbfn_arg(a, 0), l, nbfn_arg(b, 0), lim);
-    }
-    if k != 3 {
-        return 0;
-    }
-    if nblc_f(a, 6) != nblc_f(b, 6) {
-        return 0;
-    }
-    nbcv_like(cv, nblc_f(a, 3), l, nblc_f(b, 3), lim) * nbcv_like(cv, nblc_f(a, 4), l, nblc_f(b, 4), lim)
-}
-
 // ---- the cells ----
 // The three stores of the rows are the bytes 0, 1 and 2 of the cell at FIRST + 3 * x + BYTES * y;
 // their values go to the words 32 to 34.
 pub fn nbcv_cell(cv: i64) -> i64 {
+    let mut out: i64 = 0;
     let buf: i64 = nbcv_g(cv, 1);
     let rows: i64 = nbcv_g(cv, 11);
     let none: i64 = nbfn_list(1);
@@ -229,26 +118,47 @@ pub fn nbcv_cell(cv: i64) -> i64 {
     let first: i64 = nbfp_read(buf, none, at);
     let mut n: i64 = 0;
     let mut i: i64 = 0;
+    let mut hit: i64 = 0;
     while i < nblc_f(rows, 6) {
         let s: i64 = nbfc_stmt(rows, i);
         if nbfc_is(s, 4) == 1 {
             if nbfn_call_class(buf, s) != 17 {
-                return nbcv_no(cv, 211);
+                out = nbcv_no(cv, 211);
+                hit = 1;
+                i = nblc_f(rows, 6);
+            } else {
+                let d: i64 = nbfp_sum(buf, nbfp_read(buf, nbcv_g(cv, 23), nbfn_arg(s, 0)), first, 0 - 1);
+                let j: i64 = nbfp_number(d);
+                let mut q1: i64 = 0;
+                if nbfp_is_number(d, 0) == 0 {
+                    q1 = 1;
+                } else if j < 0 {
+                    q1 = 1;
+                }
+                let mut q2: i64 = 0;
+                if q1 == 1 {
+                    q2 = 1;
+                } else if j > 2 {
+                    q2 = 1;
+                }
+                if q2 == 1 {
+                    out = nbcv_no(cv, 212);
+                    hit = 1;
+                    i = nblc_f(rows, 6);
+                } else if nbcv_g(cv, 32 + j) != 0 {
+                    out = nbcv_no(cv, 212);
+                    hit = 1;
+                    i = nblc_f(rows, 6);
+                } else {
+                    n = n + 1;
+                    let _v: i64 = nbcv_s(cv, 32 + j, nbfn_arg(s, 1));
+                }
             }
-            let d: i64 = nbfp_sum(buf, nbfp_read(buf, nbcv_g(cv, 23), nbfn_arg(s, 0)), first, 0 - 1);
-            let j: i64 = nbfp_number(d);
-            let q1: i64 = nbfp_is_number(d, 0) == 0 || j < 0;
-            let q2: i64 = q1 == 1 || j > 2;
-            if q2 == 1 {
-                return nbcv_no(cv, 212);
-            }
-            if nbcv_g(cv, 32 + j) != 0 {
-                return nbcv_no(cv, 212);
-            }
-            n = n + 1;
-            let _v: i64 = nbcv_s(cv, 32 + j, nbfn_arg(s, 1));
         }
         i = i + 1;
+    }
+    if hit == 1 {
+        return out;
     }
     if n != 3 {
         return nbcv_no(cv, 211);
@@ -259,6 +169,7 @@ pub fn nbcv_cell(cv: i64) -> i64 {
 // ---- the table loop ----
 // `while k <= LAST { let ..; entry k = the three bytes; k = k + 1 }`
 pub fn nbcv_table(cv: i64, w: i64) -> i64 {
+    let mut out: i64 = 0;
     let k: i64 = nbcv_h(cv, 11);
     if nbfc_is(w, 20) == 0 {
         return nbcv_no(cv, 220);
@@ -277,16 +188,38 @@ pub fn nbcv_table(cv: i64, w: i64) -> i64 {
     // name of its own.
     let l: i64 = nbfn_list(n + 1);
     let mut i: i64 = 0;
+    let mut hit: i64 = 0;
     while i < n {
         let s: i64 = nbfc_stmt(b, i);
-        let q3: i64 = nbfc_is(s, 6) == 0 || nbcv_hidden(nbcv_g(cv, 1), nblc_f(s, 3)) < 20;
-        let q4: i64 = q3 == 1 || nbcv_find(cv, l, nblc_f(s, 3), i) >= 0;
-        let q5: i64 = q4 == 1 || nbcv_of_rows(cv, l, s) == 0;
-        if q5 == 1 {
-            return nbcv_no(cv, 222);
+        let mut q3: i64 = 0;
+        if nbfc_is(s, 6) == 0 {
+            q3 = 1;
+        } else if nbcv_hidden(nbcv_g(cv, 1), nblc_f(s, 3)) < 20 {
+            q3 = 1;
         }
-        let _a: i64 = nbfn_add(l, s);
-        i = i + 1;
+        let mut q4: i64 = 0;
+        if q3 == 1 {
+            q4 = 1;
+        } else if nbcv_find(cv, l, nblc_f(s, 3), i) >= 0 {
+            q4 = 1;
+        }
+        let mut q5: i64 = 0;
+        if q4 == 1 {
+            q5 = 1;
+        } else if nbcv_of_rows(cv, l, s) == 0 {
+            q5 = 1;
+        }
+        if q5 == 1 {
+            out = nbcv_no(cv, 222);
+            hit = 1;
+            i = n;
+        } else {
+            let _a: i64 = nbfn_add(l, s);
+            i = i + 1;
+        }
+    }
+    if hit == 1 {
+        return out;
     }
     nbcv_entry(cv, l, nbfc_stmt(b, n))
 }
@@ -300,7 +233,13 @@ pub fn nbcv_of_rows(cv: i64, l: i64, s: i64) -> i64 {
         let _w: i64 = nbcv_s(cv, 28, 4000);
         hit = nbcv_like(cv, nblc_f(nbfn_at(rows, i), 5), l, nblc_f(s, 5), nbfn_len(l));
         i = i + 1;
-        q1 = i < nbfn_len(rows) && hit == 0;
+        let mut is: i64 = 0;
+        if i < nbfn_len(rows) {
+            if hit == 0 {
+                is = 1;
+            }
+        }
+        q1 = is == 1;
     }
     hit * nbcv_plain_let(cv, s)
 }

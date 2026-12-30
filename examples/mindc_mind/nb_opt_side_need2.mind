@@ -45,11 +45,10 @@ pub fn nbsd_rng(cx: i64, e0: i64, up: i64, d: i64) -> i64 {
     }
     if k == ast_ident() {
         if nbsd_eq(buf, e, nbsd_g(cx, 12)) == 1 {
-            return if up == 0 {
-                nbsd_use(e)
-            } else {
-                nbsd_math(buf, op_sub(), nbsd_g(cx, 13), nbsd_lit(1))
-            };
+            if up == 0 {
+                return nbsd_use(e);
+            }
+            return nbsd_math(buf, op_sub(), nbsd_g(cx, 13), nbsd_lit(1));
         }
         if nbsd_moves(cx, e) == 1 {
             return 0;
@@ -84,16 +83,14 @@ pub fn nbsd_rng_op(cx: i64, op: i64, a: i64, b: i64, up: i64, d: i64) -> i64 {
         return nbsd_math(buf, op, nbsd_rng(cx, a, up, d), nbsd_rng(cx, b, 1 - up, d));
     }
     if op == op_mul() {
-        let f: i64 = if nbsd_plain(cx, b) == 1 {
-            b
-        } else {
-            a
-        };
-        let o: i64 = if f == b {
-            a
-        } else {
-            b
-        };
+        let mut f: i64 = a;
+        if nbsd_plain(cx, b) == 1 {
+            f = b;
+        }
+        let mut o: i64 = b;
+        if f == b {
+            o = a;
+        }
         if nbsd_plain(cx, f) == 0 {
             return 0;
         }
@@ -102,33 +99,30 @@ pub fn nbsd_rng_op(cx: i64, op: i64, a: i64, b: i64, up: i64, d: i64) -> i64 {
             return 0;
         }
         if nbsd_is(by, ast_int_lit()) == 1 {
-            let side: i64 = if nbsd_val(buf, by) < 0 {
-                1 - up
-            } else {
-                up
-            };
+            let mut side: i64 = up;
+            if nbsd_val(buf, by) < 0 {
+                side = 1 - up;
+            }
             return nbsd_math(buf, op, nbsd_rng(cx, o, side, d), by);
         }
         let _n: i64 = nbsd_need_ge(cx, by, nbsd_lit(0));
         return nbsd_math(buf, op, nbsd_rng(cx, o, up, d), by);
     }
     if op == op_bitand() {
-        let m: i64 = if nbsd_is(b, ast_int_lit()) == 1 {
-            b
-        } else {
-            a
-        };
+        let mut m: i64 = a;
+        if nbsd_is(b, ast_int_lit()) == 1 {
+            m = b;
+        }
         if nbsd_is(m, ast_int_lit()) == 0 {
             return 0;
         }
         if nbsd_val(buf, m) < 0 {
             return 0;
         }
-        return if up == 1 {
-            nbsd_lit(nbsd_val(buf, m))
-        } else {
-            nbsd_lit(0)
-        };
+        if up == 1 {
+            return nbsd_lit(nbsd_val(buf, m));
+        }
+        return nbsd_lit(0);
     }
     if nbsd_is(b, ast_int_lit()) == 0 {
         return 0;
@@ -137,51 +131,50 @@ pub fn nbsd_rng_op(cx: i64, op: i64, a: i64, b: i64, up: i64, d: i64) -> i64 {
     if op == op_mod() {
         if v > 0 {
             if nbsd_up(cx, a, d) == 1 {
-                return if up == 1 {
-                    nbsd_lit(v - 1)
-                } else {
-                    nbsd_lit(0)
-                };
+                if up == 1 {
+                    return nbsd_lit(v - 1);
+                }
+                return nbsd_lit(0);
             }
-            return if up == 1 {
-                nbsd_lit(v - 1)
-            } else {
-                nbsd_lit(1 - v)
-            };
+            if up == 1 {
+                return nbsd_lit(v - 1);
+            }
+            return nbsd_lit(1 - v);
         }
     }
+    let mut is: i64 = 0;
     if op == op_div() {
+        is = 1;
+    }
+    if is == 1 {
         if v > 0 {
             let r: i64 = nbsd_rng(cx, a, up, d);
-            return if r == 0 {
-                0
-            } else {
-                nbsd_bin(op, r, nbsd_lit(v))
-            };
-        } else {
-            if op == op_shr() {
-                if v >= 0 {
-                    if v < 64 {
-                        let r: i64 = nbsd_rng(cx, a, up, d);
-                        return if r == 0 {
-                            0
-                        } else {
-                            nbsd_bin(op, r, nbsd_lit(v))
-                        };
-                    }
-                }
+            if r == 0 {
+                return 0;
             }
+            return nbsd_bin(op, r, nbsd_lit(v));
         }
-    } else {
         if op == op_shr() {
             if v >= 0 {
                 if v < 64 {
                     let r: i64 = nbsd_rng(cx, a, up, d);
-                    return if r == 0 {
-                        0
-                    } else {
-                        nbsd_bin(op, r, nbsd_lit(v))
-                    };
+                    if r == 0 {
+                        return 0;
+                    }
+                    return nbsd_bin(op, r, nbsd_lit(v));
+                }
+            }
+        }
+    }
+    if is == 0 {
+        if op == op_shr() {
+            if v >= 0 {
+                if v < 64 {
+                    let r: i64 = nbsd_rng(cx, a, up, d);
+                    if r == 0 {
+                        return 0;
+                    }
+                    return nbsd_bin(op, r, nbsd_lit(v));
                 }
             }
         }
@@ -192,13 +185,20 @@ pub fn nbsd_rng_op(cx: i64, op: i64, a: i64, b: i64, up: i64, d: i64) -> i64 {
 // ---- the accesses ----
 // The block (a row of list 32: leaf, sites, size, stored) of a base name, or 0.
 pub fn nbsd_block_of(cx: i64, leaf: i64) -> i64 {
+    let mut out: i64 = 0;
     let l: i64 = nbsd_g(cx, 32);
     let mut i: i64 = 0;
+    let mut hit: i64 = 0;
     while i < nbsd_len(l) {
         if nbsd_eq(nbsd_g(cx, 0), __mind_load_i64(nbsd_at(l, i)), leaf) == 1 {
-            return nbsd_at(l, i);
+            out = nbsd_at(l, i);
+            hit = 1;
+            i = nbsd_len(l);
         }
         i = i + 1;
+    }
+    if hit == 1 {
+        return out;
     }
     if nbsd_fixed(cx, leaf) == 0 {
         return 0;
@@ -237,11 +237,10 @@ pub fn nbsd_split(cx: i64, e0: i64, head: i64, d: i64) -> i64 {
             __mind_store_i64(r + 8, nbsd_lit(0));
             return r;
         }
-        return if head == 1 {
-            0
-        } else {
-            nbsd_split(cx, nbsd_meaning(cx, e, 0), 0, d + 1)
-        };
+        if head == 1 {
+            return 0;
+        }
+        return nbsd_split(cx, nbsd_meaning(cx, e, 0), 0, d + 1);
     }
     let op: i64 = nbl_f(e, 6);
     if nbsd_is(e, ast_binop()) == 0 {

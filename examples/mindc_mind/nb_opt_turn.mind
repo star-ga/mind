@@ -146,16 +146,23 @@ pub fn nbct_opposite(node: i64) -> i64 {
 // The loop with the jump back to t that holds p, or -1. Two loops can have one such place, when the
 // body of the outer one begins with the inner one: the jump from inside of both is of the inner one.
 pub fn nbhc_loop_at(hp: i64, t: i64, p: i64) -> i64 {
+    let mut out: i64 = 0;
     let a: i64 = __mind_load_i64(hp + 264);
     let l: i64 = __mind_load_i64(hp + 72);
     let mut k: i64 = __mind_load_i64(hp + 80) - 1;
+    let mut hit: i64 = 0;
     while k >= 0 {
         if __mind_load_i64(a + k * 8) == t {
             if __mind_load_i64(l + k * 24 + 8) > p {
-                return k;
+                out = k;
+                hit = 1;
+                k = 0 - 1;
             }
         }
         k = k - 1;
+    }
+    if hit == 1 {
+        return out;
     }
     0 - 1
 }

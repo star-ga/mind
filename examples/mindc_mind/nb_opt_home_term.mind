@@ -78,16 +78,23 @@ pub fn nbhq_word(t: i64, i: i64, w: i64) -> i64 {
 }
 // The number of the term (k, a, b, c, d, e).
 pub fn nbhq_term(t: i64, k: i64, a: i64, b: i64, c: i64, d: i64, e: i64) -> i64 {
+    let mut out: i64 = 0;
     let n: i64 = __mind_load_i64(t);
     let mut i: i64 = n - 1;
+    let mut hit: i64 = 0;
     while i > 0 {
         let r: i64 = nbhq_row(t, i);
         if __mind_load_i64(r) == k {
             if ((__mind_load_i64(r + 8) ^ a) | (__mind_load_i64(r + 16) ^ b) | (__mind_load_i64(r + 24) ^ c) | (__mind_load_i64(r + 32) ^ d) | (__mind_load_i64(r + 40) ^ e)) == 0 {
-                return i;
+                out = i;
+                hit = 1;
+                i = 0;
             }
         }
         i = i - 1;
+    }
+    if hit == 1 {
+        return out;
     }
     if n >= nbhq_max() {
         return nbhq_stop(t);
@@ -172,36 +179,39 @@ pub fn nbhq_scale(t: i64, x: i64, k: i64, c: i64) -> i64 {
 }
 // x + k * y. A sum of three different things is a form that no operation has.
 pub fn nbhq_add(t: i64, x: i64, y: i64, k: i64) -> i64 {
+    let mut out: i64 = 0;
     let c: i64 = nbhq_part(t, x, 5) + nbhq_part(t, y, 5) * k;
     let mut k1: i64 = nbhq_part(t, x, 1);
     let mut a1: i64 = nbhq_part(t, x, 2);
     let mut k2: i64 = nbhq_part(t, x, 3);
     let mut a2: i64 = nbhq_part(t, x, 4);
     let mut w: i64 = 1;
+    let mut hit: i64 = 0;
     while w < 4 {
         let q: i64 = nbhq_part(t, y, w) * k;
         let a: i64 = nbhq_part(t, y, w + 1);
         if q != 0 {
             if a == a1 {
                 k1 = k1 + q;
+            } else if a == a2 {
+                k2 = k2 + q;
+            } else if k1 == 0 {
+                k1 = q;
+                a1 = a;
             } else {
-                if a == a2 {
-                    k2 = k2 + q;
-                } else {
-                    if k1 == 0 {
-                        k1 = q;
-                        a1 = a;
-                    } else {
-                        if k2 != 0 {
-                            return nbhq_stop(t);
-                        }
-                        k2 = q;
-                        a2 = a;
-                    }
+                if k2 != 0 {
+                    out = nbhq_stop(t);
+                    hit = 1;
+                    w = 4;
                 }
+                k2 = q;
+                a2 = a;
             }
         }
         w = w + 2;
+    }
+    if hit == 1 {
+        return out;
     }
     nbhq_make(t, k1, a1, k2, a2, c)
 }

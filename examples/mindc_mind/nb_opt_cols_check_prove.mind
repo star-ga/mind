@@ -15,6 +15,7 @@
 import nb_loop_fill_node;
 import nb_loop_fill_ranges;
 import nb_opt_cols_check_facts;
+import nb_opt_cols_check_limits;
 import nb_opt_cols_check_once;
 import nb_opt_cols_check_tree;
 import nb_opt_licm_scan;
@@ -25,7 +26,12 @@ pub fn nbcv_open_terms(p: i64) -> i64 {
     let mut i: i64 = 0;
     while i < nbfp_len(p) {
         let t: i64 = nbfp_at(p, i);
-        let q1: i64 = __mind_load_i64(t) != 0 && __mind_load_i64(t + 8) != 0;
+        let mut q1: i64 = 0;
+        if __mind_load_i64(t) != 0 {
+            if __mind_load_i64(t + 8) != 0 {
+                q1 = 1;
+            }
+        }
         if q1 == 1 {
             n = n + 1;
         }
@@ -62,11 +68,10 @@ pub fn nbcv_proves(cv: i64, g: i64, kind: i64) -> i64 {
         return 0;
     }
     if nbfp_is_number(g, 0) == 1 {
-        return if nbfp_number(g) < 0 {
-            0
-        } else {
-            1
-        };
+        if nbfp_number(g) < 0 {
+            return 0;
+        }
+        return 1;
     }
     if nbcv_one_fact(cv, g, kind) == 1 {
         return 1;
@@ -76,39 +81,58 @@ pub fn nbcv_proves(cv: i64, g: i64, kind: i64) -> i64 {
     }
     let l: i64 = nbcv_g(cv, 36);
     let mut i: i64 = 0;
+    let mut out: i64 = 0;
     while i < nbfn_len(l) {
         let f: i64 = nbfn_at(l, i);
-        let q1: i64 = nblc_f(f, 2) == 0 && nbcv_counts(cv, f, kind) == 1;
+        let mut q1: i64 = 0;
+        if nblc_f(f, 2) == 0 {
+            if nbcv_counts(cv, f, kind) == 1 {
+                q1 = 1;
+            }
+        }
         if q1 == 1 {
             let d: i64 = nbcv_less(cv, g, nblc_f(f, 1));
-            let q2: i64 = __mind_load_i64(d) == 1 && nbcv_open_terms(d) < nbcv_open_terms(g);
+            let mut q2: i64 = 0;
+            if __mind_load_i64(d) == 1 {
+                if nbcv_open_terms(d) < nbcv_open_terms(g) {
+                    q2 = 1;
+                }
+            }
             if q2 == 1 {
                 if nbcv_one_fact(cv, d, kind) * nbcv_true(cv, nblc_f(f, 1), kind) == 1 {
-                    return 1;
+                    out = 1;
+                    i = nbfn_len(l);
                 }
             }
         }
         i = i + 1;
     }
-    0
+    out
 }
 
 pub fn nbcv_one_fact(cv: i64, g: i64, kind: i64) -> i64 {
     let l: i64 = nbcv_g(cv, 36);
     let mut i: i64 = 0;
+    let mut out: i64 = 0;
     while i < nbfn_len(l) {
         let f: i64 = nbfn_at(l, i);
-        let q1: i64 = nblc_f(f, 2) == 0 && nbcv_counts(cv, f, kind) == 1;
+        let mut q1: i64 = 0;
+        if nblc_f(f, 2) == 0 {
+            if nbcv_counts(cv, f, kind) == 1 {
+                q1 = 1;
+            }
+        }
         if q1 == 1 {
             if nbcv_covers(cv, g, nblc_f(f, 1)) == 1 {
                 if nbcv_true(cv, nblc_f(f, 1), kind) == 1 {
-                    return 1;
+                    out = 1;
+                    i = nbfn_len(l);
                 }
             }
         }
         i = i + 1;
     }
-    0
+    out
 }
 
 // 1 iff g >= 0 or h >= 0, in front of the pair.
@@ -119,20 +143,27 @@ pub fn nbcv_either(cv: i64, g: i64, h: i64) -> i64 {
     }
     let l: i64 = nbcv_g(cv, 36);
     let mut i: i64 = 0;
+    let mut out: i64 = 0;
     while i < nbfn_len(l) {
         let f: i64 = nbfn_at(l, i);
-        let q2: i64 = nblc_f(f, 2) != 0 && nblc_f(f, 0) == 1;
+        let mut q2: i64 = 0;
+        if nblc_f(f, 2) != 0 {
+            if nblc_f(f, 0) == 1 {
+                q2 = 1;
+            }
+        }
         if q2 == 1 {
             let a: i64 = nblc_f(f, 1);
             let b: i64 = nblc_f(f, 2);
             let hit: i64 = nbcv_covers(cv, g, a) * nbcv_covers(cv, h, b) | nbcv_covers(cv, g, b) * nbcv_covers(cv, h, a);
             if hit * nbcv_true(cv, a, 1) * nbcv_true(cv, b, 1) == 1 {
-                return 1;
+                out = 1;
+                i = nbfn_len(l);
             }
         }
         i = i + 1;
     }
-    0
+    out
 }
 
 // ---- regions: list 16 ----
@@ -144,13 +175,23 @@ pub fn nbcv_region(cv: i64, first: i64, end: i64, who: i64) -> i64 {
     }
     // The same bytes, or bytes in between, are there already.
     let mut i: i64 = 0;
+    let mut hit: i64 = 0;
     while i < nbfn_len(l) {
         let r: i64 = nbfn_at(l, i);
-        let q2: i64 = nblc_f(r, 2) == who && nbcv_covers(cv, first, nblc_f(r, 0)) * nbcv_covers(cv, nblc_f(r, 1), end) == 1;
+        let mut q2: i64 = 0;
+        if nblc_f(r, 2) == who {
+            if nbcv_covers(cv, first, nblc_f(r, 0)) * nbcv_covers(cv, nblc_f(r, 1), end) == 1 {
+                q2 = 1;
+            }
+        }
         if q2 == 1 {
-            return 1;
+            hit = 1;
+            i = nbfn_len(l);
         }
         i = i + 1;
+    }
+    if hit == 1 {
+        return 1;
     }
     let r: i64 = __mind_alloc(24);
     __mind_store_i64(r, first);
@@ -162,28 +203,54 @@ pub fn nbcv_region(cv: i64, first: i64, end: i64, who: i64) -> i64 {
 
 // All regions lie in the arena, and what the rows store to is apart from all that others touch.
 pub fn nbcv_apart(cv: i64) -> i64 {
+    let mut out: i64 = 0;
     let l: i64 = nbcv_g(cv, 16);
     let first: i64 = nbcv_number(cv, nbcv_g(cv, 26));
     let end: i64 = nbcv_number(cv, nbcv_g(cv, 27));
     let mut i: i64 = 0;
+    let mut hit: i64 = 0;
     while i < nbfn_len(l) {
         let r: i64 = nbfn_at(l, i);
         if nbcv_proves(cv, nbcv_less(cv, nblc_f(r, 0), first), 1) * nbcv_proves(cv, nbcv_less(cv, end, nblc_f(r, 1)), 1) == 0 {
-            return nbcv_no(cv, 510 + nblc_f(r, 2));
-        }
-        let mut j: i64 = 0;
-        let mut q1: i64 = j < nbfn_len(l) && nblc_f(r, 2) == 2;
-        while q1 == 1 {
-            let o: i64 = nbfn_at(l, j);
-            if nblc_f(o, 2) != 2 {
-                if nbcv_either(cv, nbcv_less(cv, nblc_f(o, 0), nblc_f(r, 1)), nbcv_less(cv, nblc_f(r, 0), nblc_f(o, 1))) == 0 {
-                    return nbcv_no(cv, 520 + nblc_f(o, 2));
+            out = nbcv_no(cv, 510 + nblc_f(r, 2));
+            hit = 1;
+            i = nbfn_len(l);
+        } else {
+            let mut j: i64 = 0;
+            let mut q1: i64 = 0;
+            if j < nbfn_len(l) {
+                if nblc_f(r, 2) == 2 {
+                    q1 = 1;
                 }
             }
-            j = j + 1;
-            q1 = j < nbfn_len(l) && nblc_f(r, 2) == 2;
+            while q1 == 1 {
+                let o: i64 = nbfn_at(l, j);
+                if nblc_f(o, 2) != 2 {
+                    if nbcv_either(cv, nbcv_less(cv, nblc_f(o, 0), nblc_f(r, 1)), nbcv_less(cv, nblc_f(r, 0), nblc_f(o, 1))) == 0 {
+                        out = nbcv_no(cv, 520 + nblc_f(o, 2));
+                        hit = 1;
+                        q1 = 0;
+                    }
+                }
+                if hit == 0 {
+                    j = j + 1;
+                    let mut is: i64 = 0;
+                    if j < nbfn_len(l) {
+                        if nblc_f(r, 2) == 2 {
+                            is = 1;
+                        }
+                    }
+                    q1 = is == 1;
+                }
+            }
+            if hit == 1 {
+                i = nbfn_len(l);
+            }
+            i = i + 1;
         }
-        i = i + 1;
+    }
+    if hit == 1 {
+        return out;
     }
     1
 }

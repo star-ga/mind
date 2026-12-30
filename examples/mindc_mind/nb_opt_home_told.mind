@@ -14,6 +14,7 @@
 import nb_opt_home;
 import nb_opt_home_code;
 import nb_opt_home_read;
+import nb_opt_home_roles;
 import nb_opt_home_step;
 import nb_opt_home_term;
 
@@ -21,13 +22,15 @@ import nb_opt_home_term;
 // register of w is told: else a value could live in one over an instruction that writes it.
 pub fn nbhp_told(told: i64, w: i64) -> i64 {
     let mut c: i64 = 0;
+    let mut out: i64 = 1;
     while c < nbhr_homes() {
         if ((w >> nbhr_home(c)) & 1) > ((told >> c) & 1) {
-            return 0;
+            out = 0;
+            c = nbhr_homes();
         }
         c = c + 1;
     }
-    1
+    out
 }
 // rbx and r12 to r15 belong to the caller. 1 = the final code writes (w) only those that the plan
 // saves (word +168 of the cell).

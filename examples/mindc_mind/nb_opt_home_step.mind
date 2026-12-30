@@ -44,6 +44,7 @@ pub fn nbhx_clear(m: i64) -> i64 {
 // a slot holds the value of its name (nbhp_out), +408 the values that the final code does not make
 // (nb_opt_home_held.mind).
 pub fn nbhx_entry(m: i64, place: i64) -> i64 {
+    let mut out: i64 = 0;
     let t: i64 = __mind_load_i64(m + 1000);
     let e: i64 = __mind_load_i64(m + 1008);
     if __mind_load_i64(e + 400) == 1 {
@@ -57,17 +58,22 @@ pub fn nbhx_entry(m: i64, place: i64) -> i64 {
     }
     let n: i64 = __mind_load_i64(e);
     let mut i: i64 = 0;
+    let mut hit: i64 = 0;
     while i < n {
         let p: i64 = __mind_load_i64(e + 16 + i * 16);
-        let here: i64 = if f == 0 {
-            64 + __mind_load_i64(e + 8 + i * 16)
-        } else {
-            p
-        };
+        let mut here: i64 = p;
+        if f == 0 {
+            here = 64 + __mind_load_i64(e + 8 + i * 16);
+        }
         if here == place {
-            return nbhq_two(t, nbhq_value(), p, 0);
+            out = nbhq_two(t, nbhq_value(), p, 0);
+            hit = 1;
+            i = n;
         }
         i = i + 1;
+    }
+    if hit == 1 {
+        return out;
     }
     if place >= 64 {
         // A slot that the operation does not name as read.
@@ -101,17 +107,24 @@ pub fn nbhx_held(m: i64, e: i64, v: i64) -> i64 {
 }
 // The content of value v, that a formula names: the operation has to read it.
 pub fn nbhx_part(m: i64, e: i64, v: i64) -> i64 {
+    let mut out: i64 = 0;
     let t: i64 = __mind_load_i64(m + 1000);
     if __mind_load_i64(e + 400) == 2 {
         return nbhh_name(t, v);
     }
     let n: i64 = __mind_load_i64(e);
     let mut i: i64 = 0;
+    let mut hit: i64 = 0;
     while i < n {
         if __mind_load_i64(e + 8 + i * 16) == v {
-            return nbhq_two(t, nbhq_value(), __mind_load_i64(e + 16 + i * 16), 0);
+            out = nbhq_two(t, nbhq_value(), __mind_load_i64(e + 16 + i * 16), 0);
+            hit = 1;
+            i = n;
         }
         i = i + 1;
+    }
+    if hit == 1 {
+        return out;
     }
     nbhq_stop(t)
 }
@@ -143,25 +156,37 @@ pub fn nbhx_to_reg(m: i64, r: i64, v: i64) -> i64 {
     0
 }
 pub fn nbhx_slot(m: i64, id: i64) -> i64 {
+    let mut out: i64 = 0;
     let n: i64 = __mind_load_i64(m + 264);
     let mut i: i64 = 0;
+    let mut hit: i64 = 0;
     while i < n {
         if __mind_load_i64(m + 272 + i * 16) == id {
-            return __mind_load_i64(m + 280 + i * 16);
+            out = __mind_load_i64(m + 280 + i * 16);
+            hit = 1;
+            i = n;
         }
         i = i + 1;
+    }
+    if hit == 1 {
+        return out;
     }
     nbhx_entry(m, 64 + id)
 }
 pub fn nbhx_to_slot(m: i64, id: i64, v: i64) -> i64 {
     let n: i64 = __mind_load_i64(m + 264);
     let mut i: i64 = 0;
+    let mut hit: i64 = 0;
     while i < n {
         if __mind_load_i64(m + 272 + i * 16) == id {
             __mind_store_i64(m + 280 + i * 16, v);
-            return 0;
+            hit = 1;
+            i = n;
         }
         i = i + 1;
+    }
+    if hit == 1 {
+        return 0;
     }
     if n >= 32 {
         return nbhq_stop(__mind_load_i64(m + 1000));
@@ -259,13 +284,15 @@ pub fn nbhx_write(m: i64, x: i64, width: i64, file: i64, v: i64) -> i64 {
 // 1 when the bytes at p are the k low bytes of v (k from 1 to 8).
 pub fn nbhx_is(code: i64, p: i64, v: i64, k: i64) -> i64 {
     let mut i: i64 = 0;
+    let mut out: i64 = 1;
     while i < k {
         if nbhr_byte(code, p + i) != ((v >> (i * 8)) & 255) {
-            return 0;
+            out = 0;
+            i = k;
         }
         i = i + 1;
     }
-    1
+    out
 }
 // The one NaN: mov r10,rax ; btr r10,63 ; movabs r11,INF ; cmp r10,r11 ; jle +10 ; movabs rax,NAN.
 // Its length at p, or 0.

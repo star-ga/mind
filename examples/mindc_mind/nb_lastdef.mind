@@ -37,12 +37,17 @@ pub fn span_bytes_equal(buf: i64, alo: i64, ahi: i64, blo: i64, bhi: i64) -> i64
     let mut a: i64 = buf + alo;
     let by: i64 = blo - alo;
     let mut left: i64 = ahi - alo;
+    let mut hit: i64 = 0;
     while left >= 8 {
         if __mind_load_i64(a) != __mind_load_i64(a + by) {
-            return 0;
+            hit = 1;
+            left = 0;
         }
         a = a + 8;
         left = left - 8;
+    }
+    if hit == 1 {
+        return 0;
     }
     if left <= 0 {
         return 1;
@@ -365,36 +370,4 @@ pub fn nbnx_find(names: i64, n: i64, buf: i64, lo: i64, hi: i64) -> i64 {
         return 0 - 2;
     }
     __mind_load_i64(ix + 16 + nbnx_slot(ix, names, buf, lo, hi) * 8) - 1
-}
-
-// 1 iff `node` is in kept[0..n). Both lists run in item order, so the search starts
-// after the last hit (the spare word kept[n], 0 at first) and goes round once.
-pub fn nbld_is_kept(node: i64, kept: i64, n: i64) -> i64 {
-    let from: i64 = __mind_load_i64(kept + n * 8);
-    let at: i64 = nbld_node_from(node, kept, from, n);
-    let k: i64 = if at < n {
-        at
-    } else {
-        nbld_node_from(node, kept, 0, from)
-    };
-    if at == n {
-        if k == from {
-            return 0;
-        }
-    }
-    __mind_store_i64(kept + n * 8, k + 1);
-    1
-}
-
-// The first k in [a, b) with kept[k] == node, or b.
-pub fn nbld_node_from(node: i64, kept: i64, a: i64, b: i64) -> i64 {
-    let mut lim: i64 = b;
-    let mut k: i64 = a;
-    while k < lim {
-        if __mind_load_i64(kept + k * 8) == node {
-            lim = k;
-        }
-        k = k + 1;
-    }
-    lim
 }

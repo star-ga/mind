@@ -94,11 +94,11 @@ pub fn nbcv_h(cv: i64, i: i64) -> i64 {
 
 // `e as i64` (w = 64) or `e as f64` (w = 1064).
 pub fn nbcv_cast(cv: i64, e: i64, w: i64) -> i64 {
-    let at: i64 = nbcv_g(cv, 0) - nbcv_g(cv, 1) + if w == 64 {
-        936
-    } else {
-        944
-    };
+    let mut v: i64 = 944;
+    if w == 64 {
+        v = 936;
+    }
+    let at: i64 = nbcv_g(cv, 0) - nbcv_g(cv, 1) + v;
     nbfn_new(25, e, at, at + 3, w)
 }
 
@@ -267,7 +267,13 @@ pub fn nbcv_all_fixed(cv: i64, e: i64) -> i64 {
     while q1 == 1 {
         ok = nbcv_fixed(cv, nbfn_at(l, i));
         i = i + 1;
-        q1 = i < nbfn_len(l) && ok == 1;
+        let mut is: i64 = 0;
+        if i < nbfn_len(l) {
+            if ok == 1 {
+                is = 1;
+            }
+        }
+        q1 = is == 1;
     }
     ok
 }

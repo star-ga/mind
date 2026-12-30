@@ -250,18 +250,17 @@ pub fn nbcw_walk(cx: i64, env: i64, own: i64, e: i64) -> i64 {
             __mind_store_i64(env, mark)
         }
         return 0;
-    } else {
-        if k == ast_while() {
-            let _c: i64 = nbcw_walk(cx, env, own, nbl_f(e, 3));
-            let mark: i64 = nbsd_len(env);
-            let _a: i64 = nbcw_walk(cx, env, own, nbl_f(e, 4));
-            __mind_store_i64(env, mark);
-            if k == ast_if() {
-                let _b: i64 = nbcw_walk(cx, env, own, nbl_f(e, 5));
-                __mind_store_i64(env, mark)
-            }
-            return 0;
+    }
+    if k == ast_while() {
+        let _c: i64 = nbcw_walk(cx, env, own, nbl_f(e, 3));
+        let mark: i64 = nbsd_len(env);
+        let _a: i64 = nbcw_walk(cx, env, own, nbl_f(e, 4));
+        __mind_store_i64(env, mark);
+        if k == ast_if() {
+            let _b: i64 = nbcw_walk(cx, env, own, nbl_f(e, 5));
+            __mind_store_i64(env, mark)
         }
+        return 0;
     }
     // The kind first: only a `let` and an assignment are left here, and in every other kind the words 3 and 4 can be no nodes
     // (the place of a name in the source, the mark of a tuple).
@@ -289,11 +288,17 @@ pub fn nbcw_walk(cx: i64, env: i64, own: i64, e: i64) -> i64 {
         if nbcw_bound(cx, name) != 1 {
             return nbsd_no(cx, nbsd_why_names()) * 0;
         }
-        let class: i64 = if nbsd_typed(nbl_f(e, 4)) == 1 {
-            nbsd_type_text(nbsd_g(cx, 0), nbl_f(e, 4))
-        } else {
-            nbsd_ty(cx, nbl_f(e, 5), 0)
-        };
+        let mut class: i64 = 0;
+        let mut is: i64 = 0;
+        if nbsd_typed(nbl_f(e, 4)) == 1 {
+            is = 1;
+        }
+        if is == 1 {
+            class = nbsd_type_text(nbsd_g(cx, 0), nbl_f(e, 4));
+        }
+        if is == 0 {
+            class = nbsd_ty(cx, nbl_f(e, 5), 0);
+        }
         let _t: i64 = nbcw_class(cx, name, class);
         return nbsd_add(env, name) * 0;
     }

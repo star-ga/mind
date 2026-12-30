@@ -188,8 +188,10 @@ import nb_std_trim;
 import nb_own_names;
 import nb_name_reach;
 import nb_fn_order;
+import nb_lastdef_kept;
 import nb_list_tok;
 import nb_list_rec;
+import nb_merge_ids;
 import nb_nest_units;
 import nb_opt_regs;
 import nb_opt_lsra;
@@ -210,8 +212,10 @@ import nb_opt_elem;
 import nb_opt_field;
 import nb_opt_drop;
 import nb_opt_home_image2;
+import nb_opt_home_start;
 import nb_opt_home_told;
 import nb_opt_text_use;
+import nb_opt_turn_cells;
 import nb_sum_type;
 
 // ===========================================================================
@@ -27270,11 +27274,12 @@ pub fn nb_emit_intrinsic_ctx(code: String, kind: i64, ids: i64, dst_id: i64, ctx
         return string_new();
     }
     if nbrw_is_kind(kind) == 1 {
-        return nbrw_emit(code, kind, ids, dst_id, nb_arena_addr() + 8, if ctx == 0 {
-            nb_open_at(am % 2)
-        } else {
-            0
-        });
+        let v1: i64 = nb_arena_addr() + 8;
+        let mut v: i64 = 0;
+        if ctx == 0 {
+            v = nb_open_at(am % 2);
+        }
+        return nbrw_emit(code, kind, ids, dst_id, v1, v);
     }
     if kind == nbcw_kind() {
         return nbcw_emit(code, ids, dst_id, nb_alloc_state_addr());
@@ -27306,11 +27311,10 @@ pub fn nb_emit_intrinsic_ctx(code: String, kind: i64, ids: i64, dst_id: i64, ctx
         let sa0: i64 = __mind_load_i64(ids + 0 * 8);
         let sa1: i64 = __mind_load_i64(ids + 1 * 8);
         let sa2: i64 = __mind_load_i64(ids + 2 * 8);
-        let snr: i64 = if kind == 1008 {
-            1
-        } else {
-            0
-        };
+        let mut snr: i64 = 0;
+        if kind == 1008 {
+            snr = 1;
+        }
         let cs: String = nb_emit_stream_io(code, nb_slot_disp(sa0), nb_slot_disp(sa1), nb_slot_disp(sa2), snr);
         return nb_store_rax(cs, nb_slot_disp(dst_id));
     }
@@ -29068,11 +29072,17 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         // arm. The short-circuit `&&`/`||` desugar emits mk_syn_intlit(0)/mk_syn_intlit(1)
         // for the false/true constants. main.mind's OWN source int-lits are all real
         // (child1==0), so they still parse their span here — byte-identical self-compile.
-        let val: i64 = if ast_child1(node) == 1 {
-            ast_child0(node)
-        } else {
-            parse_int_span(buf, ast_span_lo(node), ast_span_hi(node), 0)
-        };
+        let mut val: i64 = 0;
+        let mut is1: i64 = 0;
+        if ast_child1(node) == 1 {
+            is1 = 1;
+        }
+        if is1 == 1 {
+            val = ast_child0(node);
+        }
+        if is1 == 0 {
+            val = parse_int_span(buf, ast_span_lo(node), ast_span_hi(node), 0);
+        }
         let id: i64 = st.next_id;
         let c4: String = nbh3_literal(__mind_load_i64(lcell + 96), st.code, val, id);
         return NbState { code: c4, next_id: id + 1, last_id: id, ncalls: st.ncalls };
@@ -29188,19 +29198,20 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         let nfields: i64 = ast_aux(node);
         let ssrt: i64 = __mind_load_i64(lcell + 24);
         let ssk: i64 = srt_find_by_name(ssrt, buf, ast_child0(node), ast_child2(node), 0);
-        let ssize0: i64 = if ssk < 0 {
-            nfields * 8
-        } else {
-            srt_struct_native_size(ssrt, buf, ssk)
-        };
+        let mut ssize0: i64 = 0;
+        if ssk < 0 {
+            ssize0 = nfields * 8;
+        }
+        if ssk >= 0 {
+            ssize0 = srt_struct_native_size(ssrt, buf, ssk);
+        }
         if ssize0 < 0 {
             __mind_store_i64(lcell + 80, 1)
         }
-        let ssize: i64 = if ssize0 < 0 {
-            nfields * 8
-        } else {
-            ssize0
-        };
+        let mut ssize: i64 = ssize0;
+        if ssize0 < 0 {
+            ssize = nfields * 8;
+        }
         // CONST 8 (element size).
         let sz_id: i64 = st.next_id;
         let a1: String = nb_push(st.code, 72);
@@ -29288,11 +29299,17 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         // the oracle's emit_boxed_enum_record instrs — so this arm is the
         // native-only twin.) main.mind's own source has no `::` constructions,
         // so this never fires during self-compile.
-        let epay: i64 = if ast_aux(node) == 1 {
-            ast_child1(node)
-        } else {
-            mk_syn_intlit(0)
-        };
+        let mut epay: i64 = 0;
+        let mut is2: i64 = 0;
+        if ast_aux(node) == 1 {
+            is2 = 1;
+        }
+        if is2 == 1 {
+            epay = ast_child1(node);
+        }
+        if is2 == 0 {
+            epay = mk_syn_intlit(0);
+        }
         let eelems: i64 = __mind_alloc(16);
         __mind_store_i64(eelems + 0, ast_child0(node));
         __mind_store_i64(eelems + 8, epay);
@@ -29623,15 +29640,14 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         // takes the `as i64` identity copy below (same 5-id layout as nb_count_expr's
         // cw==64 arm). Any other source refuses (fail-closed poison).
         if ast_cast_is_ptr(buf, node) == 1 {
-            let pok: i64 = if cop_dt == nb_dtype_int() {
+            let mut pok: i64 = 0;
+            if cop_dt == nb_dtype_int() {
                 if nb_origin_get(__mind_load_i64(lcell + 8), cop) == 1 {
-                    1
+                    pok = 1;
                 } else {
-                    nb_ptrc_src_w64(buf, ast_child0(node), params_addr, n_params, lets, lcell)
+                    pok = nb_ptrc_src_w64(buf, ast_child0(node), params_addr, n_params, lets, lcell);
                 }
-            } else {
-                0
-            };
+            }
             if pok == 0 {
                 __mind_store_i64(lcell + 80, 1);
                 return NbState { code: cs1.code, next_id: cid + 5, last_id: cid + 4, ncalls: cs1.ncalls };
@@ -29648,14 +29664,20 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         // `EXPR as f64`: an integer converts, an f64 takes the NaN step. One id for the result, tagged
         // as an f64. An operand whose sign the pass does not know refuses the module.
         if cw == nb_castw_f64() {
-            let cvs: String = if cop_dt == nb_dtype_float() {
-                nb_val_store_rax(__mind_load_i64(lcell + 96), cid, nbn_rax(nb_val_load_rax(__mind_load_i64(lcell + 96), cop, cs1.code)))
-            } else {
+            let mut cvs: String = cs1.code;
+            let mut is3: i64 = 0;
+            if cop_dt == nb_dtype_float() {
+                is3 = 1;
+            }
+            if is3 == 1 {
+                cvs = nb_val_store_rax(__mind_load_i64(lcell + 96), cid, nbn_rax(nb_val_load_rax(__mind_load_i64(lcell + 96), cop, cs1.code)));
+            }
+            if is3 == 0 {
                 if nb_div_unsigned_fenced(vw_is_open(ast_child0(node)), lcell, ast_span_lo(node)) == 1 {
                     __mind_store_i64(lcell + 80, 1)
                 }
-                nbh_cast_int(__mind_load_i64(lcell + 96), cs1.code, cop, vw_holds_u64(ast_child0(node)), cid)
-            };
+                cvs = nbh_cast_int(__mind_load_i64(lcell + 96), cs1.code, cop, vw_holds_u64(ast_child0(node)), cid);
+            }
             let _ftg: i64 = nb_dtype_tag_slot(__mind_load_i64(lcell + 8), cid, nb_dtype_float());
             return NbState { code: cvs, next_id: cid + 1, last_id: cid, ncalls: cs1.ncalls };
         }
@@ -29722,7 +29744,11 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
         }
         // A literal operand that goes into the instruction (nb_imm.mind) takes its numbers and emits nothing.
         let mixed: i64 = nbms_kind(node, ast_aux(node));
-        let side: i64 = nbim_side(node, buf) * (mixed == 0) as i64;
+        let mut is: i64 = 0;
+        if mixed == 0 {
+            is = 1;
+        }
+        let side: i64 = nbim_side(node, buf) * is;
         let s1: NbState = nb_operand(st, buf, ast_child0(node), params_addr, n_params, calls, lets, lcell, side - 2, ast_child1(node));
         let lhs_id: i64 = s1.last_id;
         let s2: NbState = nb_operand(s1, buf, ast_child1(node), params_addr, n_params, calls, lets, lcell, side - 1, 0);
@@ -29750,11 +29776,13 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
                 let fcc: i64 = nb_fp_setcc_opcode(op);
                 if fcc >= 0 {
                     let fswap: i64 = nb_fp_cmp_swaps(op);
-                    let g1: String = if fswap == 1 {
-                        nbh_fcmp(__mind_load_i64(lcell + 96), s2.code, rhs_id, lhs_id)
-                    } else {
-                        nbh_fcmp(__mind_load_i64(lcell + 96), s2.code, lhs_id, rhs_id)
-                    };
+                    let mut g1: String = s2.code;
+                    if fswap == 1 {
+                        g1 = nbh_fcmp(__mind_load_i64(lcell + 96), s2.code, rhs_id, lhs_id);
+                    }
+                    if fswap != 1 {
+                        g1 = nbh_fcmp(__mind_load_i64(lcell + 96), s2.code, lhs_id, rhs_id);
+                    }
                     if asked == 1 {
                         let _j: i64 = nbcj_answer_flags(lcell, fcc, nb_fp_parity_fix(op));
                         return NbState { code: g1, next_id: id + 1, last_id: id, ncalls: s2.ncalls };
@@ -29810,11 +29838,13 @@ pub fn nb_expr(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64
             return NbState { code: ch, next_id: id + 1, last_id: id, ncalls: s2.ncalls };
         }
         let c1: String = nb_val_load_rax(dplan, left, s2.code);
-        let c2: String = if side > 0 {
-            nbid_op_rax(c1, op_e, setcc, lit, vw_count_width(node, op))
-        } else {
-            nb_val_op_rax(dplan, rhs_id, c1, node, op, setcc, lcell, buf)
-        };
+        let mut c2: String = c1;
+        if side > 0 {
+            c2 = nbid_op_rax(c1, op_e, setcc, lit, vw_count_width(node, op));
+        }
+        if side <= 0 {
+            c2 = nb_val_op_rax(dplan, rhs_id, c1, node, op, setcc, lcell, buf);
+        }
         // An arithmetic result of narrow type is wrapped to its width before it is stored, so
         // `(a + b) / 3` on u8 divides the wrapped sum. Wide and comparison results emit nothing.
         let c2n: String = nb_wrap_narrow_result(c2, vw_wrap_code(node, op));
@@ -31426,25 +31456,34 @@ pub fn nb_array_elems(st: NbState, buf: i64, elems_addr: i64, nelems: i64, i: i6
 // The value of a constant list: the address of its elements in the literal buffer, where its first
 // use puts them (nb_const_list.mind). nb_expr writes the handle of each text; its code goes into a
 // text of its own and is dropped.
+pub fn nb_const_list_texts(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64, calls: i64, lets: i64, lcell: i64) -> i64 {
+    let rod: i64 = __mind_load_i64(lcell + 104);
+    let ctx: i64 = __mind_load_i64(lcell + 120);
+    let mut i: i64 = 0;
+    while i < ast_aux(node) * ncl_has_texts(node) {
+        let _s: i64 = nb_const_list_text(st, buf, node, i, params_addr, n_params, calls, lets, lcell);
+        let _t: i64 = ncl_text_put(node, i, rod, nb_ctx_literal_base(ctx));
+        i = i + 1;
+    }
+    0
+}
+// The handle of one text: its code goes into a text of its own and is dropped.
+pub fn nb_const_list_text(st: NbState, buf: i64, node: i64, i: i64, params_addr: i64, n_params: i64, calls: i64, lets: i64, lcell: i64) -> i64 {
+    let own: NbState = NbState { code: string_new(), next_id: st.next_id, last_id: st.last_id, ncalls: st.ncalls };
+    let _s: NbState = nb_expr(own, buf, paren_inner(__mind_load_i64(ast_child1(node) + i * 8)), params_addr, n_params, calls, lets, lcell);
+    0
+}
 pub fn nb_const_list(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64, calls: i64, lets: i64, lcell: i64) -> NbState {
     let rod: i64 = __mind_load_i64(lcell + 104);
     let ctx: i64 = __mind_load_i64(lcell + 120);
     if rod == 0 {
         __mind_store_i64(lcell + 80, 1)
-    } else {
-        if ncl_is_new(node, rod) == 1 {
-            let held: i64 = nbel_away(__mind_load_i64(lcell + 96), 0);
-            let mut i: i64 = 0;
-            while i < ast_aux(node) * ncl_has_texts(node) {
-                let own: NbState = NbState { code: string_new(), next_id: st.next_id, last_id: st.last_id, ncalls: st.ncalls };
-                let _s: NbState = nb_expr(own, buf, paren_inner(__mind_load_i64(ast_child1(node) + i * 8)), params_addr, n_params, calls, lets, lcell);
-                let _t: i64 = ncl_text_put(node, i, rod, nb_ctx_literal_base(ctx));
-                i = i + 1;
-            }
-            let _b: i64 = nbel_away(__mind_load_i64(lcell + 96), held);
-            if ncl_place(node, rod, nb_ctx_literal_base(ctx), nb_ctx_literal_capacity(ctx)) == 0 {
-                __mind_store_i64(lcell + 80, 1)
-            }
+    } else if ncl_is_new(node, rod) == 1 {
+        let held: i64 = nbel_away(__mind_load_i64(lcell + 96), 0);
+        let _t: i64 = nb_const_list_texts(st, buf, node, params_addr, n_params, calls, lets, lcell);
+        let _b: i64 = nbel_away(__mind_load_i64(lcell + 96), held);
+        if ncl_place(node, rod, nb_ctx_literal_base(ctx), nb_ctx_literal_capacity(ctx)) == 0 {
+            __mind_store_i64(lcell + 80, 1)
         }
     }
     let id: i64 = st.next_id;
@@ -31515,12 +31554,15 @@ pub fn nb_index_due(node: i64, base: i64, slot: i64, idx: i64, buf: i64, lets: i
         return named;
     }
     let own: i64 = nbsh_len(nbsh_get(__mind_load_i64(lcell + 8), slot));
-    let n: i64 = if nbsh_is_payload(node) == 1 {
+    let mut n: i64 = own;
+    if nbsh_is_payload(node) == 1 {
+        let mut is: i64 = 0;
+        if own >= 0 {
+            is = 1;
+        }
         // An enum value has no shape. An array in its place is refused.
-        2 - 3 * (own >= 0) as i64
-    } else {
-        own
-    };
+        n = 2 - 3 * is;
+    }
     // A function that is refused already keeps the reason that it has.
     if __mind_load_i64(lcell + 80) != 0 {
         return n;
@@ -32486,51 +32528,6 @@ pub fn nb_merge_ids_count(buf: i64, then_sa: i64, then_sl: i64, else_sa: i64, el
     let nmerged: i64 = nb_merged_names(buf, then_sa, then_sl, else_sa, else_sl, names, wm);
     nb_merge_ids_rest(buf, then_sa, then_sl, else_sa, else_sl, then_falls, else_falls, names, nmerged, 0, 0, clets, outer_n, wm)
 }
-// A side HAS the name (no placeholder) iff it is in the OUTER count-lets env (only
-// the first `outer_n` bindings — those that existed BEFORE the if, not branch-local
-// lets appended during the branch count) OR the side writes it — mirroring
-// nb_merge_fill_defs. The merge id is allocated unconditionally (lower.rs 4287).
-pub fn nb_merge_ids_rest(buf: i64, then_sa: i64, then_sl: i64, else_sa: i64, else_sl: i64, then_falls: i64, else_falls: i64, names: i64, nmerged: i64, i: i64, acc: i64, clets: i64, outer_n: i64, wm: i64) -> i64 {
-    if i >= nmerged {
-        return acc;
-    }
-    let lo: i64 = __mind_load_i64(names + (i * 2 + 0) * 8);
-    let hi: i64 = __mind_load_i64(names + (i * 2 + 1) * 8);
-    let in_outer: i64 = if nb_lets_lookup_rest(clets, outer_n, buf, lo, hi, 0, 0 - 1) >= 0 {
-        1
-    } else {
-        0
-    };
-    let then_has: i64 = if in_outer == 1 {
-        1
-    } else {
-        nb_branch_defines(buf, then_sa, then_sl, lo, hi, wm)
-    };
-    let else_has: i64 = if in_outer == 1 {
-        1
-    } else {
-        nb_branch_defines(buf, else_sa, else_sl, lo, hi, wm)
-    };
-    let tph: i64 = if then_falls == 1 {
-        if then_has == 1 {
-            0
-        } else {
-            1
-        }
-    } else {
-        0
-    };
-    let eph: i64 = if else_falls == 1 {
-        if else_has == 1 {
-            0
-        } else {
-            1
-        }
-    } else {
-        0
-    };
-    nb_merge_ids_rest(buf, then_sa, then_sl, else_sa, else_sl, then_falls, else_falls, names, nmerged, i + 1, acc + tph + eph + 1, clets, outer_n, wm)
-}
 
 // Lower a `let`'s INIT expression: a value if-expr through nb_if_value, anything
 // else through nb_expr. A plain tail-return helper (each arm `return`s the
@@ -32547,59 +32544,6 @@ pub fn nb_lower_let_init(st: NbState, buf: i64, init: i64, params_addr: i64, n_p
         return nb_if_value(st, buf, init, params_addr, n_params, calls, is_entry, jmps, jcell, lets, lcell, srt, loops, lpcell);
     }
     nb_expr(st, buf, init, params_addr, n_params, calls, lets, lcell)
-}
-
-// Lower a `while COND { BODY }` statement, mirroring src/native::emit_seq's While
-// arm + eval/lower.rs's Node::While lowering byte-for-byte.
-//
-// SSA-id order (== eval::lower Node::While + assign_slots): COND expr ids ; BODY
-// stmt ids ; one exit_id per distinct top-level carried var (each define()'d at
-// assign_slots mod.rs:621 BEFORE the union-coalesce, so each DOES add a frame
-// slot — counted by nb_count_carried) ; trailing unit.
-// Emission (mod.rs 1031-1083):
-//   for each carried var: copy init_slot -> post_slot (when slots differ) ;
-//   header = len(code) ; emit cond ; cmp/je-exit(cond) ; push loop frame ;
-//   emit body ; pop frame ; back-edge jmp (target = header) ; end = len(code) ;
-//   patch je -> end ; patch every break -> end. Then the trailing unit const0.
-// #308: length of a loop body up to and including the first UNCONDITIONAL top-level
-// `continue`; statements after it are UNREACHABLE (dead). Returns `sl` unchanged when
-// there is no non-final top-level continue (byte-neutral). parse_for gate-2 desugars
-// `for i in 0..N { continue; }` to `let i=0; while i<N { i=i+1; continue; i=i+1 }` — the
-// tail `i=i+1` is DEAD, but nb_while_carry's last-wins carry records the loop-carried `i`
-// against it, so the LIVE `i=i+1` writes a slot the cond never re-reads -> i never advances
-// -> INFINITE LOOP (verified: `for i in 0..3 { continue; }` hung). Truncating for BOTH the
-// carry pre-walk and the emit keeps count/emit in lockstep (no #229 desync) and drops the
-// dead tail so the existing carry selection is correct. Byte-neutral for main.mind (never
-// writes `continue; <stmt>`) -> keystone-identical. mic@3/emit_mic3 desugar untouched ->
-// oracle-parity unchanged. break/return dead-tails exit before the back-edge (no hang).
-pub fn nb_truncate_dead(sa: i64, sl: i64, i: i64) -> i64 {
-    if i >= sl {
-        return sl;
-    }
-    // continue: dead tail poisons nb_while_carry's carry -> INFINITE LOOP (the #308
-    // hang). break: dead tail poisons the loop-carried var's POST-LOOP value (last-wins
-    // records the never-run dead slot; verified 
-    // returned 0 not 1 — a wrong-value silent miscompile, audit Finding 2). return:
-    // dead code after a fn-terminating return is benign but is truly dead. All three are
-    // unconditional terminators -> everything after them in the same statement list is
-    // UNREACHABLE. EVERY native walker that threads SSA ids through a while body uses
-    // this same truncated length: the emit (nb_emit_while, body + carry pre-walk), an
-    // enclosing loop's nested-carry descent (nb_while_carry_wnest) and the count
-    // (nb_count_stmt's while arm, which also feeds nb_count_carried, if dst-id
-    // pre-walks and the frame size). Nested loops DO lower now, and the old raw-length
-    // nested descent desynced exactly as audit Finding 1 predicted: every nested
-    // range-for with an own `continue` hung (self_host_continue_smoke.py).
-    let k0: i64 = ast_kind(__mind_load_i64(sa + i * 8));
-    if k0 == ast_continue() {
-        return i + 1;
-    }
-    if k0 == ast_break() {
-        return i + 1;
-    }
-    if k0 == ast_return() {
-        return i + 1;
-    }
-    nb_truncate_dead(sa, sl, i + 1)
 }
 
 pub fn nb_emit_while(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i64, calls: i64, is_entry: i64, jmps: i64, jcell: i64, lets: i64, lcell: i64, srt: i64, loops: i64, lpcell: i64) -> NbState {
@@ -37513,7 +37457,7 @@ pub fn nb_lower_fn_home_run(buf: i64, node: i64, is_entry: i64, calls: i64, ncal
         let _fr: i64 = nbh_frame_is(hp, sub_off, final_frame, __mind_load_i64(lcell + 192));
         return st_body;
     }
-    nb_framed(st_body, sub_off, final_frame, ctx, __mind_load_i64(lcell + 192), nbr_full(uses_argv), buf, node)
+    nb_framed(st_body, sub_off, final_frame, ctx, __mind_load_i64(lcell + 192), 1, buf, node)
 }
 
 // The proven code with its slots shared and the check of a large frame, which the plan and its proofs never see:
@@ -38282,7 +38226,7 @@ pub fn nb_lower_fn_ctx(buf: i64, node: i64, is_entry: i64, calls: i64, ncalls0: 
     let fn_code_addr: i64 = string_addr(st_body.code);
     let _ff: i64 = nb_fc_frame(ctx, frame);
     let _pj: i64 = nb_patch_jmps(fn_code_addr, jmps, njmps, 0);
-    nb_framed(st_body, sub_off, frame, ctx, __mind_load_i64(lcell + 192), nbr_full(uses_argv), buf, node)
+    nb_framed(st_body, sub_off, frame, ctx, __mind_load_i64(lcell + 192), 1, buf, node)
 }
 
 // Count stack-passed params in [0,t) under the SysV two-pool rule (int gp>=6 or
@@ -41438,7 +41382,9 @@ pub fn nb_lower_all_ctx(acc: NbState, buf: i64, ordered: i64, n_fns: i64, k: i64
 // The finished fn `st` in short forms, in the place of the long ones. The tables of both steps go back at once: when the
 // image grows behind this function, nothing of it goes back later. A component build (ctx) keeps the places of its records.
 pub fn nb_packed(st: NbState, calls: i64, ncalls0: i64, ctx: i64, buf: i64, node: i64, rod: i64, flags: i64) -> NbState {
-    if (ctx != 0) as i64 + (st.next_id < 0) as i64 > 0 {
+    let next: i64 = st.next_id;
+    let c: i64 = (ctx != 0) as i64 + (next < 0) as i64;
+    if c > 0 {
         return st;
     }
     if nbbk_room_ends(string_len(st.code), flags, nb_arena_left() + nb_arena_reserve(), nb_xcell(5)) == 1 {

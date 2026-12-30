@@ -248,71 +248,91 @@ pub fn nbcv_module_alone(buf: i64, node: i64, fns: i64, n_fns: i64, user_lo: i64
 }
 
 pub fn nbcv_nobody_looks(cv: i64) -> i64 {
+    let mut out: i64 = 0;
     let n: i64 = nbcv_g(cv, 30);
     let seen: i64 = __mind_alloc(n * 8 + 8);
     let todo: i64 = nbfn_list(n + 1);
     let mut i: i64 = 0;
     while i < n {
         let f: i64 = __mind_load_i64(nbcv_g(cv, 29) + i * 8);
-        let own: i64 = nbfc_is(f, 5) * if nblc_f(f, 1) >= nbcv_g(cv, 31) {
-            1
-        } else {
-            0
-        };
+        let mut v: i64 = 0;
+        if nblc_f(f, 1) >= nbcv_g(cv, 31) {
+            v = 1;
+        }
+        let own: i64 = nbfc_is(f, 5) * v;
         __mind_store_i64(seen + i * 8, own);
-        let _a: i64 = if own == 1 {
-            nbfn_add(todo, f)
-        } else {
-            0
-        };
+        let mut _a: i64 = 0;
+        if own == 1 {
+            _a = nbfn_add(todo, f);
+        }
         i = i + 1;
     }
     let calls: i64 = nbfn_list(20000);
     let methods: i64 = nbfn_list(20000);
     i = 0;
+    let mut hit: i64 = 0;
     while i < nbfn_len(todo) {
         __mind_store_i64(calls + 8, 0);
         if nbcv_each(nblc_f(nbfn_at(todo, i), 5), 4, calls) == 0 {
-            return nbcv_no(cv, 601);
-        }
-        __mind_store_i64(methods + 8, 0);
-        let _m: i64 = nbcv_each(nblc_f(nbfn_at(todo, i), 5), 18, methods);
-        let shipped: i64 = if nblc_f(nbfn_at(todo, i), 1) < nbcv_g(cv, 31) {
-            1
+            out = nbcv_no(cv, 601);
+            hit = 1;
+            i = nbfn_len(todo);
         } else {
-            0
-        };
-        let mut j: i64 = 0;
-        while j < nbfn_len(methods) {
-            let e: i64 = nbfn_at(methods, j);
-            if nblc_f(e, 6) != 0 {
-                if nbcv_list_method(cv, e) == 0 {
-                    return nbcv_no(cv, 603);
-                }
+            __mind_store_i64(methods + 8, 0);
+            let _m: i64 = nbcv_each(nblc_f(nbfn_at(todo, i), 5), 18, methods);
+            let mut shipped: i64 = 0;
+            if nblc_f(nbfn_at(todo, i), 1) < nbcv_g(cv, 31) {
+                shipped = 1;
             }
-            j = j + 1;
+            let mut j: i64 = 0;
+            while j < nbfn_len(methods) {
+                let e: i64 = nbfn_at(methods, j);
+                if nblc_f(e, 6) != 0 {
+                    if nbcv_list_method(cv, e) == 0 {
+                        out = nbcv_no(cv, 603);
+                        hit = 1;
+                        j = nbfn_len(methods);
+                    }
+                }
+                j = j + 1;
+            }
+            if hit == 1 {
+                i = nbfn_len(todo);
+            } else {
+                j = 0;
+                while j < nbfn_len(calls) {
+                    let leaf: i64 = nblc_f(nbfn_at(calls, j), 3);
+                    let q: i64 = nbcv_fn_number(cv, leaf);
+                    if q < 0 {
+                        if nbcv_harmless(cv, leaf) + shipped * nbcv_of_std(cv, leaf) == 0 {
+                            out = nbcv_no(cv, 600);
+                            hit = 1;
+                            j = nbfn_len(calls);
+                        }
+                    }
+                    if hit == 0 {
+                        if q >= 0 {
+                            if nblc_f(__mind_load_i64(nbcv_g(cv, 29) + q * 8), 5) == 0 {
+                                out = nbcv_no(cv, 602);
+                                hit = 1;
+                                j = nbfn_len(calls);
+                            } else if __mind_load_i64(seen + q * 8) == 0 {
+                                __mind_store_i64(seen + q * 8, 1);
+                                let _a: i64 = nbfn_add(todo, __mind_load_i64(nbcv_g(cv, 29) + q * 8));
+                            }
+                        }
+                        j = j + 1;
+                    }
+                }
+                if hit == 1 {
+                    i = nbfn_len(todo);
+                }
+                i = i + 1;
+            }
         }
-        j = 0;
-        while j < nbfn_len(calls) {
-            let leaf: i64 = nblc_f(nbfn_at(calls, j), 3);
-            let q: i64 = nbcv_fn_number(cv, leaf);
-            if q < 0 {
-                if nbcv_harmless(cv, leaf) + shipped * nbcv_of_std(cv, leaf) == 0 {
-                    return nbcv_no(cv, 600);
-                }
-            }
-            if q >= 0 {
-                if nblc_f(__mind_load_i64(nbcv_g(cv, 29) + q * 8), 5) == 0 {
-                    return nbcv_no(cv, 602);
-                }
-                if __mind_load_i64(seen + q * 8) == 0 {
-                    __mind_store_i64(seen + q * 8, 1);
-                    let _a: i64 = nbfn_add(todo, __mind_load_i64(nbcv_g(cv, 29) + q * 8));
-                }
-            }
-            j = j + 1;
-        }
-        i = i + 1;
+    }
+    if hit == 1 {
+        return out;
     }
     1
 }

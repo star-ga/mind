@@ -115,7 +115,7 @@ pub fn nbcl_times(a: i64, b: i64) -> i64 {
         let c: i64 = nbcl_c(a, x) * nbcl_c(b, y);
         if c != 0 {
             twice = twice + (x & y);
-            __mind_store_i64(v + 8 + (x | y) * 8, nbcl_c(v, x | y) + c)
+            let _s: i64 = __mind_store_i64(v + 8 + (x | y) * 8, nbcl_c(v, x | y) + c);
         }
         i = i + 1;
     }

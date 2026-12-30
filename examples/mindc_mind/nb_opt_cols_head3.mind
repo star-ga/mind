@@ -44,19 +44,16 @@ pub fn nbch_walk(g: i64, e: i64, deep: i64, d: i64) -> i64 {
         return 0;
     }
     if k == ast_break() {
-        return if deep > 0 {
-            0
-        } else {
-            nbcn_no(g, nbsd_why_exit())
-        };
-    } else {
-        if k == ast_continue() {
-            return if deep > 0 {
-                0
-            } else {
-                nbcn_no(g, nbsd_why_exit())
-            };
+        if deep > 0 {
+            return 0;
         }
+        return nbcn_no(g, nbsd_why_exit());
+    }
+    if k == ast_continue() {
+        if deep > 0 {
+            return 0;
+        }
+        return nbcn_no(g, nbsd_why_exit());
     }
     if k == ast_field() {
         // The load of a field: the region is the whole record.
@@ -85,180 +82,202 @@ pub fn nbch_walk(g: i64, e: i64, deep: i64, d: i64) -> i64 {
             __mind_store_i64(g + 88, nbl_f(g, 11) + 1);
             return nbch_walk(g, nbl_f(e, 4), deep + 1, d);
         }
+        let mut is: i64 = 0;
         if k == ast_binop() {
+            is = 1;
+        }
+        if is == 1 {
             let _b: i64 = nbch_walk(g, nbl_f(e, 4), deep, d);
-        } else {
+        }
+        if is == 0 {
             if k == ast_if() {
                 let _b: i64 = nbch_walk(g, nbl_f(e, 4), deep, d);
             }
         }
-        return if k == ast_if() {
-            nbch_walk(g, nbl_f(e, 5), deep, d)
-        } else {
-            0
-        };
-    } else {
-        if k == ast_neg() {
-            if k == ast_cast() {
-                if nbl_f(e, 5) > nbl_f(e, 4) {
-                    if nbsd_byte(nbl_f(g, 2), nbl_f(e, 4)) == 42 {
-                        return nbcn_no(g, nbsd_why_kind());
-                    }
-                }
-            }
-            let _a: i64 = nbch_walk(g, nbl_f(e, 3), deep, d);
-            if k == ast_while() {
-                __mind_store_i64(g + 88, nbl_f(g, 11) + 1);
-                return nbch_walk(g, nbl_f(e, 4), deep + 1, d);
-            }
-            if k == ast_binop() {
-                let _b: i64 = nbch_walk(g, nbl_f(e, 4), deep, d);
-            } else {
-                if k == ast_if() {
-                    let _b: i64 = nbch_walk(g, nbl_f(e, 4), deep, d);
-                }
-            }
-            return if k == ast_if() {
-                nbch_walk(g, nbl_f(e, 5), deep, d)
-            } else {
-                0
-            };
-        } else {
-            if k == ast_not() {
-                if k == ast_cast() {
-                    if nbl_f(e, 5) > nbl_f(e, 4) {
-                        if nbsd_byte(nbl_f(g, 2), nbl_f(e, 4)) == 42 {
-                            return nbcn_no(g, nbsd_why_kind());
-                        }
-                    }
-                }
-                let _a: i64 = nbch_walk(g, nbl_f(e, 3), deep, d);
-                if k == ast_while() {
-                    __mind_store_i64(g + 88, nbl_f(g, 11) + 1);
-                    return nbch_walk(g, nbl_f(e, 4), deep + 1, d);
-                }
-                if k == ast_binop() {
-                    let _b: i64 = nbch_walk(g, nbl_f(e, 4), deep, d);
-                } else {
-                    if k == ast_if() {
-                        let _b: i64 = nbch_walk(g, nbl_f(e, 4), deep, d);
-                    }
-                }
-                return if k == ast_if() {
-                    nbch_walk(g, nbl_f(e, 5), deep, d)
-                } else {
-                    0
-                };
-            } else {
-                if k == ast_binop() {
-                    if k == ast_cast() {
-                        if nbl_f(e, 5) > nbl_f(e, 4) {
-                            if nbsd_byte(nbl_f(g, 2), nbl_f(e, 4)) == 42 {
-                                return nbcn_no(g, nbsd_why_kind());
-                            }
-                        }
-                    }
-                    let _a: i64 = nbch_walk(g, nbl_f(e, 3), deep, d);
-                    if k == ast_while() {
-                        __mind_store_i64(g + 88, nbl_f(g, 11) + 1);
-                        return nbch_walk(g, nbl_f(e, 4), deep + 1, d);
-                    }
-                    if k == ast_binop() {
-                        let _b: i64 = nbch_walk(g, nbl_f(e, 4), deep, d);
-                    } else {
-                        if k == ast_if() {
-                            let _b: i64 = nbch_walk(g, nbl_f(e, 4), deep, d);
-                        }
-                    }
-                    return if k == ast_if() {
-                        nbch_walk(g, nbl_f(e, 5), deep, d)
-                    } else {
-                        0
-                    };
-                } else {
-                    if k == ast_cast() {
-                        if k == ast_cast() {
-                            if nbl_f(e, 5) > nbl_f(e, 4) {
-                                if nbsd_byte(nbl_f(g, 2), nbl_f(e, 4)) == 42 {
-                                    return nbcn_no(g, nbsd_why_kind());
-                                }
-                            }
-                        }
-                        let _a: i64 = nbch_walk(g, nbl_f(e, 3), deep, d);
-                        if k == ast_while() {
-                            __mind_store_i64(g + 88, nbl_f(g, 11) + 1);
-                            return nbch_walk(g, nbl_f(e, 4), deep + 1, d);
-                        }
-                        if k == ast_binop() {
-                            let _b: i64 = nbch_walk(g, nbl_f(e, 4), deep, d);
-                        } else {
-                            if k == ast_if() {
-                                let _b: i64 = nbch_walk(g, nbl_f(e, 4), deep, d);
-                            }
-                        }
-                        return if k == ast_if() {
-                            nbch_walk(g, nbl_f(e, 5), deep, d)
-                        } else {
-                            0
-                        };
-                    } else {
-                        if k == ast_if() {
-                            if k == ast_cast() {
-                                if nbl_f(e, 5) > nbl_f(e, 4) {
-                                    if nbsd_byte(nbl_f(g, 2), nbl_f(e, 4)) == 42 {
-                                        return nbcn_no(g, nbsd_why_kind());
-                                    }
-                                }
-                            }
-                            let _a: i64 = nbch_walk(g, nbl_f(e, 3), deep, d);
-                            if k == ast_while() {
-                                __mind_store_i64(g + 88, nbl_f(g, 11) + 1);
-                                return nbch_walk(g, nbl_f(e, 4), deep + 1, d);
-                            }
-                            if k == ast_binop() {
-                                let _b: i64 = nbch_walk(g, nbl_f(e, 4), deep, d);
-                            } else {
-                                if k == ast_if() {
-                                    let _b: i64 = nbch_walk(g, nbl_f(e, 4), deep, d);
-                                }
-                            }
-                            return if k == ast_if() {
-                                nbch_walk(g, nbl_f(e, 5), deep, d)
-                            } else {
-                                0
-                            };
-                        } else {
-                            if k == ast_while() {
-                                if k == ast_cast() {
-                                    if nbl_f(e, 5) > nbl_f(e, 4) {
-                                        if nbsd_byte(nbl_f(g, 2), nbl_f(e, 4)) == 42 {
-                                            return nbcn_no(g, nbsd_why_kind());
-                                        }
-                                    }
-                                }
-                                let _a: i64 = nbch_walk(g, nbl_f(e, 3), deep, d);
-                                if k == ast_while() {
-                                    __mind_store_i64(g + 88, nbl_f(g, 11) + 1);
-                                    return nbch_walk(g, nbl_f(e, 4), deep + 1, d);
-                                }
-                                if k == ast_binop() {
-                                    let _b: i64 = nbch_walk(g, nbl_f(e, 4), deep, d);
-                                } else {
-                                    if k == ast_if() {
-                                        let _b: i64 = nbch_walk(g, nbl_f(e, 4), deep, d);
-                                    }
-                                }
-                                return if k == ast_if() {
-                                    nbch_walk(g, nbl_f(e, 5), deep, d)
-                                } else {
-                                    0
-                                };
-                            }
-                        }
-                    }
+        if k == ast_if() {
+            return nbch_walk(g, nbl_f(e, 5), deep, d);
+        }
+        return 0;
+    }
+    if k == ast_neg() {
+        if k == ast_cast() {
+            if nbl_f(e, 5) > nbl_f(e, 4) {
+                if nbsd_byte(nbl_f(g, 2), nbl_f(e, 4)) == 42 {
+                    return nbcn_no(g, nbsd_why_kind());
                 }
             }
         }
+        let _a: i64 = nbch_walk(g, nbl_f(e, 3), deep, d);
+        if k == ast_while() {
+            __mind_store_i64(g + 88, nbl_f(g, 11) + 1);
+            return nbch_walk(g, nbl_f(e, 4), deep + 1, d);
+        }
+        let mut is1: i64 = 0;
+        if k == ast_binop() {
+            is1 = 1;
+        }
+        if is1 == 1 {
+            let _b: i64 = nbch_walk(g, nbl_f(e, 4), deep, d);
+        }
+        if is1 == 0 {
+            if k == ast_if() {
+                let _b: i64 = nbch_walk(g, nbl_f(e, 4), deep, d);
+            }
+        }
+        if k == ast_if() {
+            return nbch_walk(g, nbl_f(e, 5), deep, d);
+        }
+        return 0;
+    }
+    if k == ast_not() {
+        if k == ast_cast() {
+            if nbl_f(e, 5) > nbl_f(e, 4) {
+                if nbsd_byte(nbl_f(g, 2), nbl_f(e, 4)) == 42 {
+                    return nbcn_no(g, nbsd_why_kind());
+                }
+            }
+        }
+        let _a: i64 = nbch_walk(g, nbl_f(e, 3), deep, d);
+        if k == ast_while() {
+            __mind_store_i64(g + 88, nbl_f(g, 11) + 1);
+            return nbch_walk(g, nbl_f(e, 4), deep + 1, d);
+        }
+        let mut is2: i64 = 0;
+        if k == ast_binop() {
+            is2 = 1;
+        }
+        if is2 == 1 {
+            let _b: i64 = nbch_walk(g, nbl_f(e, 4), deep, d);
+        }
+        if is2 == 0 {
+            if k == ast_if() {
+                let _b: i64 = nbch_walk(g, nbl_f(e, 4), deep, d);
+            }
+        }
+        if k == ast_if() {
+            return nbch_walk(g, nbl_f(e, 5), deep, d);
+        }
+        return 0;
+    }
+    if k == ast_binop() {
+        if k == ast_cast() {
+            if nbl_f(e, 5) > nbl_f(e, 4) {
+                if nbsd_byte(nbl_f(g, 2), nbl_f(e, 4)) == 42 {
+                    return nbcn_no(g, nbsd_why_kind());
+                }
+            }
+        }
+        let _a: i64 = nbch_walk(g, nbl_f(e, 3), deep, d);
+        if k == ast_while() {
+            __mind_store_i64(g + 88, nbl_f(g, 11) + 1);
+            return nbch_walk(g, nbl_f(e, 4), deep + 1, d);
+        }
+        let mut is3: i64 = 0;
+        if k == ast_binop() {
+            is3 = 1;
+        }
+        if is3 == 1 {
+            let _b: i64 = nbch_walk(g, nbl_f(e, 4), deep, d);
+        }
+        if is3 == 0 {
+            if k == ast_if() {
+                let _b: i64 = nbch_walk(g, nbl_f(e, 4), deep, d);
+            }
+        }
+        if k == ast_if() {
+            return nbch_walk(g, nbl_f(e, 5), deep, d);
+        }
+        return 0;
+    }
+    if k == ast_cast() {
+        if k == ast_cast() {
+            if nbl_f(e, 5) > nbl_f(e, 4) {
+                if nbsd_byte(nbl_f(g, 2), nbl_f(e, 4)) == 42 {
+                    return nbcn_no(g, nbsd_why_kind());
+                }
+            }
+        }
+        let _a: i64 = nbch_walk(g, nbl_f(e, 3), deep, d);
+        if k == ast_while() {
+            __mind_store_i64(g + 88, nbl_f(g, 11) + 1);
+            return nbch_walk(g, nbl_f(e, 4), deep + 1, d);
+        }
+        let mut is4: i64 = 0;
+        if k == ast_binop() {
+            is4 = 1;
+        }
+        if is4 == 1 {
+            let _b: i64 = nbch_walk(g, nbl_f(e, 4), deep, d);
+        }
+        if is4 == 0 {
+            if k == ast_if() {
+                let _b: i64 = nbch_walk(g, nbl_f(e, 4), deep, d);
+            }
+        }
+        if k == ast_if() {
+            return nbch_walk(g, nbl_f(e, 5), deep, d);
+        }
+        return 0;
+    }
+    if k == ast_if() {
+        if k == ast_cast() {
+            if nbl_f(e, 5) > nbl_f(e, 4) {
+                if nbsd_byte(nbl_f(g, 2), nbl_f(e, 4)) == 42 {
+                    return nbcn_no(g, nbsd_why_kind());
+                }
+            }
+        }
+        let _a: i64 = nbch_walk(g, nbl_f(e, 3), deep, d);
+        if k == ast_while() {
+            __mind_store_i64(g + 88, nbl_f(g, 11) + 1);
+            return nbch_walk(g, nbl_f(e, 4), deep + 1, d);
+        }
+        let mut is5: i64 = 0;
+        if k == ast_binop() {
+            is5 = 1;
+        }
+        if is5 == 1 {
+            let _b: i64 = nbch_walk(g, nbl_f(e, 4), deep, d);
+        }
+        if is5 == 0 {
+            if k == ast_if() {
+                let _b: i64 = nbch_walk(g, nbl_f(e, 4), deep, d);
+            }
+        }
+        if k == ast_if() {
+            return nbch_walk(g, nbl_f(e, 5), deep, d);
+        }
+        return 0;
+    }
+    if k == ast_while() {
+        if k == ast_cast() {
+            if nbl_f(e, 5) > nbl_f(e, 4) {
+                if nbsd_byte(nbl_f(g, 2), nbl_f(e, 4)) == 42 {
+                    return nbcn_no(g, nbsd_why_kind());
+                }
+            }
+        }
+        let _a: i64 = nbch_walk(g, nbl_f(e, 3), deep, d);
+        if k == ast_while() {
+            __mind_store_i64(g + 88, nbl_f(g, 11) + 1);
+            return nbch_walk(g, nbl_f(e, 4), deep + 1, d);
+        }
+        let mut is6: i64 = 0;
+        if k == ast_binop() {
+            is6 = 1;
+        }
+        if is6 == 1 {
+            let _b: i64 = nbch_walk(g, nbl_f(e, 4), deep, d);
+        }
+        if is6 == 0 {
+            if k == ast_if() {
+                let _b: i64 = nbch_walk(g, nbl_f(e, 4), deep, d);
+            }
+        }
+        if k == ast_if() {
+            return nbch_walk(g, nbl_f(e, 5), deep, d);
+        }
+        return 0;
     }
     if k == ast_let() {
         if nbsd_is(nbl_f(e, 3), ast_ident()) == 0 {
@@ -268,20 +287,21 @@ pub fn nbch_walk(g: i64, e: i64, deep: i64, d: i64) -> i64 {
             return nbcn_no(g, nbsd_why_kind());
         }
         return nbch_walk(g, nbl_f(e, 5), deep, d);
-    } else {
-        if k == ast_assign() {
-            if nbsd_is(nbl_f(e, 3), ast_ident()) == 0 {
-                return nbcn_no(g, nbsd_why_kind());
-            }
-            if nbl_f(e, 5) == 0 {
-                return nbcn_no(g, nbsd_why_kind());
-            }
-            return nbch_walk(g, nbl_f(e, 5), deep, d);
-        }
     }
-    nbcn_no(g, if k == ast_return() {
-        nbsd_why_exit()
+    if k == ast_assign() {
+        if nbsd_is(nbl_f(e, 3), ast_ident()) == 0 {
+            return nbcn_no(g, nbsd_why_kind());
+        }
+        if nbl_f(e, 5) == 0 {
+            return nbcn_no(g, nbsd_why_kind());
+        }
+        return nbch_walk(g, nbl_f(e, 5), deep, d);
+    }
+    let mut v: i64 = 0;
+    if k == ast_return() {
+        v = nbsd_why_exit();
     } else {
-        nbsd_why_kind()
-    })
+        v = nbsd_why_kind();
+    }
+    nbcn_no(g, v)
 }

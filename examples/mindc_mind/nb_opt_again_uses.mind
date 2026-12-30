@@ -1,0 +1,144 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The check of the shared slots (nb_opt_again_slots.mind), one instruction: is the new one the old one with another slot, and
+// which register holds the value of a slot behind it?
+// PART RULE: intrinsics and other parts only.
+
+import nb_opt_again_block;
+import nb_opt_again_frame;
+import nb_opt_again_read;
+import nb_opt_again_slots;
+
+// The registers of `mask` have a new value.
+pub fn nbsc_drop(x: i64, mask: i64) -> i64 {
+    let mut m: i64 = mask;
+    let mut r: i64 = __mind_load_i64(x + 136);
+    while m > 0 {
+        if m % 2 == 1 {
+            let _s: i64 = __mind_store_i64(r, 0);
+        }
+        m = m / 2;
+        r = r + 8;
+    }
+    0
+}
+// The instruction of the word e at the place `at` of both codes.
+pub fn nbsc_same(x: i64, at: i64, e: i64) -> i64 {
+    let a: i64 = __mind_load_i64(x) + at;
+    let b: i64 = __mind_load_i64(x + 8) + at;
+    let k: i64 = nbse_kind_of(e);
+    if (k > 3) as i64 * (k < 8) as i64 == 1 {
+        return nbsc_use(x, a, b, e, k);
+    }
+    let _d: i64 = nbsc_drop(x, nbse_writes(e));
+    if k == 8 {
+        // the constant is the one of nbsc_block
+        return nbsc_equal(a, b, 5);
+    }
+    nbsc_equal(a, b, nbse_len(e))
+}
+// One that uses a slot, at a in the old code and at b in the new one. Then: whose value does each register have?
+pub fn nbsc_use(x: i64, a: i64, b: i64, e: i64, k: i64) -> i64 {
+    let f: i64 = nbse_field(e);
+    let s: i64 = (0 - nbrd_number(a + f, 4)) / 8;
+    let way: i64 = __mind_load_i64(__mind_load_i64(x + 80) + s * 8);
+    let held: i64 = __mind_load_i64(x + 136) + nbse_reg(e) * 8;
+    let stays: i64 = nbsc_equal(a, b, f) * nbsc_equal(a + f + 4, b + f + 4, nbse_len(e) - f - 4);
+    let mut ok: i64 = 0;
+    if stays == 1 {
+        let mut is: i64 = 0;
+        if k < 6 {
+            is = 1;
+        }
+        ok = nbsc_stays(x, s, way, 0 - nbrd_number(b + f, 4), 2 - is);
+    } else {
+        let mut is1: i64 = 0;
+        if way == 0 {
+            is1 = 1;
+        }
+        ok = is1 * nbsc_went(x, b, e, k, s, held);
+    }
+    if k > 5 {
+        let _d: i64 = nbsc_drop(x, nbse_writes(e));
+    } else {
+        let _g: i64 = nbsc_forget(__mind_load_i64(x + 136), s);
+    }
+    // a slot of a block can get another value through its address
+    if (k - 4) * (k - 6) == 0 {
+        let mut is2: i64 = 0;
+        if way == 0 {
+            is2 = 1;
+        }
+        __mind_store_i64(held, s * is2)
+    }
+    ok
+}
+pub fn nbsc_forget(held: i64, s: i64) -> i64 {
+    let mut r: i64 = 0;
+    while r < 16 {
+        if __mind_load_i64(held + r * 8) == s {
+            let _s: i64 = __mind_store_i64(held + r * 8, 0);
+        }
+        r = r + 1;
+    }
+    0
+}
+// The use of the slot s that stays: act 1 a store, 2 a read. In the new code it is the slot v / 8.
+pub fn nbsc_stays(x: i64, s: i64, way: i64, v: i64, act: i64) -> i64 {
+    if (v < 8) as i64 + (v % 8 != 0) as i64 + (v / 8 > __mind_load_i64(x + 40)) as i64 > 0 {
+        return 0;
+    }
+    if way != 0 {
+        return (nbsc_way(s, v / 8, 0) / 2 == way / 2) as i64;
+    }
+    if __mind_load_i64(__mind_load_i64(x + 96) + v) != 0 {
+        return 0;
+    }
+    let place: i64 = __mind_load_i64(x + 88) + s * 8;
+    if __mind_load_i64(place) * (__mind_load_i64(place) - v / 8) != 0 {
+        return 0;
+    }
+    __mind_store_i64(place, v / 8);
+    nbsc_note(x, s, act)
+}
+pub fn nbsc_note(x: i64, s: i64, act: i64) -> i64 {
+    let count: i64 = __mind_load_i64(x + 112);
+    __mind_store_i64(__mind_load_i64(x + 104) + count * 8, s * 4 + act);
+    __mind_store_i64(x + 112, count + 1);
+    1
+}
+// The use of the slot s that went. `held` is the word of the register of the instruction.
+pub fn nbsc_went(x: i64, b: i64, e: i64, k: i64, s: i64, held: i64) -> i64 {
+    let d: i64 = __mind_load_i64(x + 56);
+    let len: i64 = nbrd_at(d, b);
+    // 0F 1F, with or without 66
+    if __mind_load_i64(d + 8) == 287 {
+        if len == nbse_len(e) {
+            if k == 7 {
+                return 0;
+            }
+            if k != 5 {
+                if __mind_load_i64(held) == s {
+                    return 1;
+                }
+            }
+            let mut is: i64 = 0;
+            if k < 6 {
+                is = 1;
+            }
+            return is * nbsc_note(x, s, 3);
+        }
+    }
+    // mov r,q = REX.W 89 /r, and a `nop` of 4 bytes
+    let c: i64 = (k == 6) as i64 * (len == 3) as i64 * (__mind_load_i64(d + 8) == 137) as i64 * (__mind_load_i64(d + 24) / 8 == 9) as i64 * nbrd_in_register(d);
+    if c == 0 {
+        return 0;
+    }
+    let from: i64 = __mind_load_i64(__mind_load_i64(x + 136) + nbrd_reg(d) * 8);
+    let to: i64 = nbrd_rm(d);
+    let rest: i64 = nbrd_at(d, b + 3);
+    let v: i64 = (from == s) as i64 * (to == nbse_reg(e)) as i64 * (rest == 4) as i64 * (__mind_load_i64(d + 8) == 287) as i64;
+    v
+}

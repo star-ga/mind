@@ -71,32 +71,51 @@ pub fn nbcv_same_but(cv: i64, a: i64, b: i64) -> i64 {
 }
 
 pub fn nbcv_same_list(cv: i64, a: i64, b: i64) -> i64 {
+    let mut out: i64 = 0;
     let mut j: i64 = 0;
     let mut i: i64 = 0;
+    let mut hit: i64 = 0;
     while i < nblc_f(a, 6) {
         let s: i64 = nbfc_stmt(a, i);
         let t: i64 = nbfc_stmt(b, j);
-        let q1: i64 = nbfc_is(s, 20) == 1 && nbfc_is(t, 6) == 1;
+        let mut q1: i64 = 0;
+        if nbfc_is(s, 20) == 1 {
+            if nbfc_is(t, 6) == 1 {
+                q1 = 1;
+            }
+        }
         if q1 == 1 {
             // The seven statements in front of the new loops, and the loops.
             if nbcv_s(cv, 37, nbcv_g(cv, 37) + 1) > 1 {
-                return nbcv_no(cv, 401);
+                out = nbcv_no(cv, 401);
+                hit = 1;
+                i = nblc_f(a, 6);
+            } else if nbcv_as_written(cv, s) == 0 {
+                out = 0;
+                hit = 1;
+                i = nblc_f(a, 6);
+            } else if nbcv_front(cv, b, j) == 0 {
+                out = 0;
+                hit = 1;
+                i = nblc_f(a, 6);
+            } else {
+                if nbcv_round(cv, nbfc_stmt(b, j + 7)) == 0 {
+                    out = 0;
+                    hit = 1;
+                    i = nblc_f(a, 6);
+                }
+                j = j + 7;
             }
-            if nbcv_as_written(cv, s) == 0 {
-                return 0;
-            }
-            if nbcv_front(cv, b, j) == 0 {
-                return 0;
-            }
-            if nbcv_round(cv, nbfc_stmt(b, j + 7)) == 0 {
-                return 0;
-            }
-            j = j + 7;
         } else if nbcv_same_but(cv, s, t) == 0 {
-            return nbcv_no(cv, 402);
+            out = nbcv_no(cv, 402);
+            hit = 1;
+            i = nblc_f(a, 6);
         }
         i = i + 1;
         j = j + 1;
+    }
+    if hit == 1 {
+        return out;
     }
     nbfp_same_word(j, nblc_f(b, 6))
 }
@@ -115,21 +134,39 @@ pub fn nbcv_free(cv: i64, body: i64) -> i64 {
             ok = 0;
         }
         i = i + 1;
-        q1 = i < nbfn_len(l) && ok == 1;
+        let mut is: i64 = 0;
+        if i < nbfn_len(l) {
+            if ok == 1 {
+                is = 1;
+            }
+        }
+        q1 = is == 1;
     }
     ok
 }
 
 pub fn nbcv_read(cv: i64, old: i64, new: i64) -> i64 {
+    let mut out: i64 = 0;
     let a: i64 = nblc_f(old, 5);
     let b: i64 = nblc_f(new, 5);
     let mut i: i64 = 0;
+    let mut hit: i64 = 0;
     while i < 8 {
-        let q1: i64 = i != 5 && nblc_f(old, i) != nblc_f(new, i);
+        let mut q1: i64 = 0;
+        if i != 5 {
+            if nblc_f(old, i) != nblc_f(new, i) {
+                q1 = 1;
+            }
+        }
         if q1 == 1 {
-            return nbcv_no(cv, 403);
+            out = nbcv_no(cv, 403);
+            hit = 1;
+            i = 8;
         }
         i = i + 1;
+    }
+    if hit == 1 {
+        return out;
     }
     if nbfc_is(a, 10) * nbfc_is(b, 10) * nbcv_each(a, 6, nbcv_g(cv, 19)) * nbcv_each(a, 20, nbcv_g(cv, 18)) == 0 {
         return nbcv_no(cv, 404);
@@ -209,11 +246,11 @@ pub fn nbcv_back(x: i64, made: i64) -> i64 {
 // it the values ids[0] to ids[3]: the block to rdi, the first cell to rdx, the bytes of a row to rcx, the count of the columns to
 // r11. Read from the bytes: a load of 64 bits, `mov REG, [rbp + number]`; value v of a function stands at rbp - 8 - 8 * v.
 pub fn nbcv_loads(code: i64, n: i64, kind: i64, ids: i64) -> i64 {
-    let from: i64 = n - 28 - if kind == 231 {
-        896
-    } else {
-        128
-    };
+    let mut v: i64 = 128;
+    if kind == 231 {
+        v = 896;
+    }
+    let from: i64 = n - 28 - v;
     if from < 0 {
         return 0;
     }

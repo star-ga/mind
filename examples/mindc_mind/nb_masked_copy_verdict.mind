@@ -94,7 +94,7 @@ pub fn nbsz_between(tx: i64, b: i64, i: i64, w: i64) -> i64 {
         if nbfc_is(l, 6) == 1 {
             let name: i64 = nblc_f(l, 3);
             if nblc_scan(__mind_load_i64(tx + 8), nblc_f(w, 3), 4, nblc_f(name, 1), nblc_f(name, 2)) != 0 {
-                __mind_store_i64(tx + 48, 1)
+                let _s: i64 = __mind_store_i64(tx + 48, 1);
             }
         }
         j = j + 1;
@@ -211,6 +211,19 @@ pub fn nbsz_outer(tx: i64, s: i64, t: i64) -> i64 {
 }
 
 // 1 iff block t from j on is block s from i on, with the rule in outer loops.
+// 1 iff the names 81 to 83 begin with 0 in the statements j to j + 2 of t.
+pub fn nbsz_zeros(tx: i64, t: i64, j: i64) -> i64 {
+    let mut k: i64 = 0;
+    let mut out: i64 = 1;
+    while k < 3 {
+        if nbfp_eq(__mind_load_i64(tx + 8), nbfc_stmt(t, j + k), nbfn_let(tx, 81 + k, nbfn_int(0))) == 0 {
+            out = 0;
+            k = 3;
+        }
+        k = k + 1;
+    }
+    out
+}
 pub fn nbsz_list(tx: i64, s: i64, i: i64, t: i64, j: i64) -> i64 {
     if i >= nblc_f(s, 6) {
         return nbfp_same_word(j, nblc_f(t, 6));
@@ -221,12 +234,8 @@ pub fn nbsz_list(tx: i64, s: i64, i: i64, t: i64, j: i64) -> i64 {
         return 0;
     }
     if nbfc_sets(__mind_load_i64(tx + 8), y, 6) == 81 {
-        let mut k: i64 = 0;
-        while k < 3 {
-            if nbfp_eq(__mind_load_i64(tx + 8), nbfc_stmt(t, j + k), nbfn_let(tx, 81 + k, nbfn_int(0))) == 0 {
-                return 0;
-            }
-            k = k + 1;
+        if nbsz_zeros(tx, t, j) == 0 {
+            return 0;
         }
         if nbsz_outer(tx, x, nbfc_stmt(t, j + 3)) == 0 {
             return 0;

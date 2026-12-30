@@ -54,83 +54,8 @@ import nb_opt_home_facts;
 import nb_opt_note;
 import nb_opt_turn_goals;
 import nb_opt_turn_same;
-import nbt_jump_table;
+import nb_opt_turn_step;
 
-// ---- the notes ----
-// The cell of the homes in a record run, else 0.
-pub fn nbtq_cell(hc: i64) -> i64 {
-    let hp: i64 = nbh_of(hc);
-    if hp == 0 {
-        return 0;
-    }
-    if __mind_load_i64(hp) != 1 {
-        return 0;
-    }
-    if __mind_load_i64(hp + 304) == 0 {
-        __mind_store_i64(hp + 304, nbh_fill(__mind_alloc(72), 9, 0))
-    }
-    hp
-}
-// Loop `node`, whose condition stands in `code` from h to the end. Its jumps are the records [j0, j1),
-// its temporaries [id0, id1). The answer is the loop for nbtq_done.
-pub fn nbtq_loop(hc: i64, node: i64, h: i64, code: String, jmps: i64, j0: i64, j1: i64, id0: i64, id1: i64) -> i64 {
-    let hp: i64 = nbtq_cell(hc);
-    if hp == 0 {
-        return 0;
-    }
-    let all: i64 = __mind_load_i64(hp + 304);
-    let n: i64 = string_len(code) - h;
-    let l: i64 = nbh_fill(__mind_alloc(136), 17, 0);
-    let own: i64 = __mind_alloc(n + 8);
-    let _c: i64 = nbo_copy_bytes(own, string_addr(code) + h, n, 0);
-    let mut j: i64 = j0;
-    while j < j1 {
-        let site: i64 = __mind_load_i64(jmps + j * 16) - h;
-        let goal: i64 = nbtg_goal(jmps, j, j1);
-        let to: i64 = if goal < 0 {
-            n + 1
-        } else {
-            goal - h
-        };
-        let _p: i64 = nb_patch_rel32(own, site, to - site - 4);
-        j = j + 1;
-    }
-    __mind_store_i64(l, __mind_load_i64(all));
-    __mind_store_i64(l + 8, __mind_load_i64(all + 8));
-    __mind_store_i64(l + 16, node);
-    __mind_store_i64(l + 24, h);
-    __mind_store_i64(l + 32, h + n);
-    __mind_store_i64(l + 56, own);
-    __mind_store_i64(l + 64, id0);
-    __mind_store_i64(l + 72, id1);
-    __mind_store_i64(l + 96, j0);
-    __mind_store_i64(l + 104, j1);
-    __mind_store_i64(l + 120, __mind_load_i64(all + 56));
-    __mind_store_i64(l + 128, __mind_load_i64(all + 64));
-    // In the body of the loop around no jump in front of that body gets a goal.
-    let around: i64 = __mind_load_i64(all + 8);
-    let free: i64 = if around == 0 {
-        0
-    } else {
-        __mind_load_i64(around + 104)
-    };
-    // The loops that stand in this condition were noted before it: they are in this loop.
-    let mut k: i64 = __mind_load_i64(all);
-    while k != 0 {
-        if __mind_load_i64(k + 24) < h {
-            k = 0;
-        } else {
-            if __mind_load_i64(k + 8) == around {
-                __mind_store_i64(k + 8, l)
-            }
-            k = __mind_load_i64(k);
-        }
-    }
-    let _g: i64 = nbtg_say(l, nbtg_read(all, jmps, j1, code, free));
-    __mind_store_i64(all, l);
-    __mind_store_i64(all + 8, l);
-    l
-}
 // Loop l is written: its body ends at x, where the temporaries begin at id2, and it ends at e.
 pub fn nbtq_done(hc: i64, l: i64, turned: i64, x: i64, id2: i64, e: i64, code: String, jmps: i64, jcell: i64) -> i64 {
     if l == 0 {
@@ -152,13 +77,16 @@ pub fn nbtq_may(hc: i64, node: i64) -> i64 {
         return 0;
     }
     let mut r: i64 = __mind_load_i64(hp + 312);
+    let mut out: i64 = 1;
     while r != 0 {
         if __mind_load_i64(r + 8) == node {
-            return 0;
+            out = 0;
+            r = 0;
+        } else {
+            r = __mind_load_i64(r);
         }
-        r = __mind_load_i64(r);
     }
-    1
+    out
 }
 
 // ---- the questions ----
@@ -168,7 +96,10 @@ pub fn nbtq_ok(hp: i64, code: String, values: i64) -> i64 {
         return 1;
     }
     let all: i64 = __mind_load_i64(hp + 304);
-    if (values < 0) as i64 + (all == 0) as i64 != 0 {
+    if values < 0 {
+        return 1;
+    }
+    if all == 0 {
         return 1;
     }
     let mut turned: i64 = 0;
@@ -191,10 +122,13 @@ pub fn nbtq_ok(hp: i64, code: String, values: i64) -> i64 {
     if turned == 0 {
         return 1;
     }
-    if (no == 0) as i64 * (other != 0) as i64 == 1 {
-        no = nbtq_blame(hp, all, other, 1);
+    if no == 0 {
+        if other != 0 {
+            no = nbtq_blame(hp, all, other, 1);
+        }
     }
-    if (no == 0) as i64 * (nbtg_last(all, code) == 0) as i64 == 1 {
+    let c: i64 = (no == 0) as i64 * (nbtg_last(all, code) == 0) as i64;
+    if c == 1 {
         no = nbtq_blame(hp, all, 1, 1);
     }
     if no == 0 {
@@ -232,6 +166,7 @@ pub fn nbtq_copy(l: i64, code: i64, begin: i64, end: i64, far: i64) -> i64 {
 // The number of loops that the ways or the temporaries of the function refuse. `at`: for each byte the loop that
 // begins there, or 1 and 2 for an exit. `in`: for each instruction the loop that holds it, 1 for none.
 pub fn nbtq_ways(hp: i64, all: i64, code: i64, n: i64, values: i64) -> i64 {
+    let mut out: i64 = 0;
     let at: i64 = nbh_fill(__mind_alloc(n * 8 + 8), n + 1, 0);
     let in_: i64 = nbh_fill(__mind_alloc(n * 8 + 8), n + 1, 0);
     let own: i64 = nbh_fill(__mind_alloc(values * 8 + 8), values + 1, 0);
@@ -241,36 +176,59 @@ pub fn nbtq_ways(hp: i64, all: i64, code: i64, n: i64, values: i64) -> i64 {
     let mut now: i64 = 1;
     let mut jumps: i64 = 0;
     let mut p: i64 = 0;
+    let mut hit: i64 = 0;
     while p < n {
         now = nbtq_now(now, at, p);
         __mind_store_i64(in_ + p * 8, now);
         let len: i64 = nbts_step(code, n, p, ic);
         if len == 0 {
-            return nbtq_blame(hp, all, now, 1);
-        }
-        let slot: i64 = __mind_load_i64(ic + 16);
-        if slot != 0 {
-            let whose: i64 = __mind_load_i64(own + nbh_id_of(slot) * 8);
-            if nbtq_inside(whose, p) == 0 {
-                return nbtq_blame(hp, all, whose & (0 - 2), 1);
+            out = nbtq_blame(hp, all, now, 1);
+            hit = 1;
+            p = n;
+        } else {
+            let slot: i64 = __mind_load_i64(ic + 16);
+            if slot != 0 {
+                let whose: i64 = __mind_load_i64(own + nbh_id_of(slot) * 8);
+                if nbtq_inside(whose, p) == 0 {
+                    out = nbtq_blame(hp, all, whose & (0 - 2), 1);
+                    hit = 1;
+                    p = n;
+                }
+            }
+            if hit == 0 {
+                let flow: i64 = __mind_load_i64(ic + 32);
+                let mut is: i64 = 0;
+                if flow == nbhd_jcc() {
+                    is = 1;
+                } else if flow == nbhd_jmp() {
+                    is = 1;
+                }
+                if is == 1 {
+                    __mind_store_i64(gone + jumps * 16, p);
+                    __mind_store_i64(gone + jumps * 16 + 8, __mind_load_i64(ic + 40));
+                    jumps = jumps + 1;
+                }
+                p = p + len;
             }
         }
-        let flow: i64 = __mind_load_i64(ic + 32);
-        if (flow == nbhd_jcc()) as i64 + (flow == nbhd_jmp()) as i64 != 0 {
-            __mind_store_i64(gone + jumps * 16, p);
-            __mind_store_i64(gone + jumps * 16 + 8, __mind_load_i64(ic + 40));
-            jumps = jumps + 1;
-        }
-        p = p + len;
+    }
+    if hit == 1 {
+        return out;
     }
     let mut j: i64 = 0;
+    let mut hit1: i64 = 0;
     while j < jumps {
         let from: i64 = __mind_load_i64(gone + j * 16);
         let to: i64 = __mind_load_i64(gone + j * 16 + 8);
         if nbtq_way(at, in_, n, from, to) == 0 {
-            return nbtq_blame(hp, all, __mind_load_i64(in_ + from * 8), nbtq_held(at, in_, n, to));
+            out = nbtq_blame(hp, all, __mind_load_i64(in_ + from * 8), nbtq_held(at, in_, n, to));
+            hit1 = 1;
+            j = jumps;
         }
         j = j + 1;
+    }
+    if hit1 == 1 {
+        return out;
     }
     0
 }
@@ -280,7 +238,7 @@ pub fn nbtq_marks(all: i64, at: i64, own: i64, values: i64) -> i64 {
     while e != 0 {
         let to: i64 = at + __mind_load_i64(e + 8) * 8;
         if __mind_load_i64(to) == 0 {
-            __mind_store_i64(to, __mind_load_i64(e + 16))
+            let _s: i64 = __mind_store_i64(to, __mind_load_i64(e + 16));
         }
         e = __mind_load_i64(e);
     }
@@ -289,10 +247,23 @@ pub fn nbtq_marks(all: i64, at: i64, own: i64, values: i64) -> i64 {
         __mind_store_i64(at + __mind_load_i64(l + 24) * 8, l);
         let far: i64 = __mind_load_i64(l + 80) - __mind_load_i64(l + 64);
         let mut i: i64 = __mind_load_i64(l + 64);
-        while (i < __mind_load_i64(l + 72)) as i64 * (i + far < values) as i64 * __mind_load_i64(l + 88) == 1 {
-            __mind_store_i64(own + i * 8, l);
-            __mind_store_i64(own + (i + far) * 8, l + 1);
-            i = i + 1;
+        let mut go: i64 = 1;
+        while go == 1 {
+            if i < __mind_load_i64(l + 72) {
+                if i + far < values {
+                    if __mind_load_i64(l + 88) == 1 {
+                        __mind_store_i64(own + i * 8, l);
+                        __mind_store_i64(own + (i + far) * 8, l + 1);
+                        i = i + 1;
+                    } else {
+                        go = 0;
+                    }
+                } else {
+                    go = 0;
+                }
+            } else {
+                go = 0;
+            }
         }
         l = __mind_load_i64(l);
     }
@@ -300,16 +271,27 @@ pub fn nbtq_marks(all: i64, at: i64, own: i64, values: i64) -> i64 {
 }
 // The loop that holds place p, when `now` holds the instruction before it. A loop holds [h, e).
 pub fn nbtq_now(now: i64, at: i64, p: i64) -> i64 {
+    let mut out: i64 = 0;
     let mut l: i64 = now;
+    let mut hit: i64 = 0;
     while l > 1 {
         if __mind_load_i64(l + 48) > p {
             let new: i64 = __mind_load_i64(at + p * 8);
             if new > 2 {
-                return new;
+                out = new;
+                hit = 1;
+                l = 1;
+            } else {
+                out = l;
+                hit = 1;
+                l = 1;
             }
-            return l;
+        } else {
+            l = nbtq_around(l);
         }
-        l = nbtq_around(l);
+    }
+    if hit == 1 {
+        return out;
     }
     if __mind_load_i64(at + p * 8) > 2 {
         return __mind_load_i64(at + p * 8);
@@ -378,12 +360,20 @@ pub fn nbtq_refuse(hp: i64, l: i64) -> i64 {
 }
 // The innermost turned loop around loop a or around loop b is refused, or all of them when none is.
 pub fn nbtq_blame(hp: i64, all: i64, a: i64, b: i64) -> i64 {
+    let mut out: i64 = 0;
     let mut l: i64 = a;
+    let mut hit: i64 = 0;
     while l > 1 {
         if __mind_load_i64(l + 88) == 1 {
-            return nbtq_refuse(hp, l);
+            out = nbtq_refuse(hp, l);
+            hit = 1;
+            l = 1;
+        } else {
+            l = nbtq_around(l);
         }
-        l = nbtq_around(l);
+    }
+    if hit == 1 {
+        return out;
     }
     if b > 1 {
         return nbtq_blame(hp, all, b, 1);

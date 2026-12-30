@@ -15,6 +15,7 @@
 import nb_loop_fill_node;
 import nb_loop_fill_pure;
 import nb_loop_fill_ranges;
+import nb_opt_cols_check_like;
 import nb_opt_cols_check_once;
 import nb_opt_cols_check_table;
 import nb_opt_cols_check_tree;
@@ -40,6 +41,7 @@ pub fn nbcy_value(cv: i64, tx: i64, a: i64, f: i64, j: i64) -> i64 {
 }
 
 pub fn nbcy_fill(cv: i64, s: i64) -> i64 {
+    let mut out: i64 = 0;
     let buf: i64 = nbcv_g(cv, 1);
     let yes: i64 = nblc_f(s, 4);
     let no: i64 = nblc_f(s, 5);
@@ -77,11 +79,17 @@ pub fn nbcy_fill(cv: i64, s: i64) -> i64 {
     __mind_store_i64(tx, nbfn_text());
     __mind_store_i64(tx + 8, buf);
     let mut j: i64 = 0;
+    let mut hit: i64 = 0;
     while j < 3 {
         if nbcy_value(cv, tx, a, f, j) == 0 {
-            return nbcv_no(cv, 231);
+            out = nbcv_no(cv, 231);
+            hit = 1;
+            j = 3;
         }
         j = j + 1;
+    }
+    if hit == 1 {
+        return out;
     }
     nbcv_table(cv, nbfc_stmt(no, 0))
 }

@@ -123,12 +123,12 @@ pub fn nblv_sizes(l: i64) -> i64 {
         let e: i64 = __mind_load_i64(nblv_get(l, 24) + at * 8);
         if begins + nbsl_starts(e) > 0 {
             runs = runs + 1;
-            __mind_store_i64(nblv_get(l, 144) + at * 8, runs)
+            let _s: i64 = __mind_store_i64(nblv_get(l, 144) + at * 8, runs);
         }
         let s: i64 = nblv_slot(l, e);
         if s > 0 {
             uses = uses + 1;
-            __mind_store_i64(nbsl_at(nblv_get(l, 32), nblv_get(l, 40), nbsl_number(), s - 1), 1)
+            let _s1: i64 = __mind_store_i64(nbsl_at(nblv_get(l, 32), nblv_get(l, 40), nbsl_number(), s - 1), 1);
         }
         begins = nblv_ends(nblv_get(l, 0) + at, e);
         at = at + nbsl_len(e);
@@ -146,7 +146,7 @@ pub fn nblv_number(t: i64, slots: i64) -> i64 {
         let c: i64 = nbsl_at(t, slots, nbsl_number(), s);
         if __mind_load_i64(c) > 0 {
             m = m + 1;
-            __mind_store_i64(c, m)
+            let _s: i64 = __mind_store_i64(c, m);
         }
         s = s + 1;
     }

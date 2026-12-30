@@ -187,7 +187,7 @@ nb_opt_cols_rows.mind	nbcr_key	bound	64	1	fits	a key with more values than a tab
 nb_opt_side_node.mind	nbsd_new	block	384	1	fits	the 48 words of the record of a pair of loops
 nb_opt_home_code.mind	nbhd_i8	bound	128	1	code	the sign of a byte
 nb_opt_home_exec.mind	nbhx_one_wide	bound	63	1	code	the largest count of a shift of 64 bits: with a larger one the operation is not known
-nb_opt_home_image2.mind	nbh_start	bound	32768	1	sound	bytes of the text of one function: with more it gets no register homes
+nb_opt_home_start.mind	nbh_start	bound	32768	1	sound	bytes of the text of one function: with more it gets no register homes
 nb_opt_home_ops.mind	nbh_short	bound	127	1	code	the largest number that one signed byte holds
 nb_opt_home_same.mind	nbhp_new	block	416	1	fits	the 52 words of the cell of what an operation reads
 nb_opt_home_step.mind	nbhx_entry	bound	64	2	code	a place from 64 up is a slot, below it a register
@@ -215,3 +215,9 @@ nb_opt_again_frame.mind	nbse_access	bound	255	1	code	an opcode above 255 is one 
 nb_opt_again_pack.mind	nbsx_flags	bound	255	1	code	an opcode above 255 is one of two bytes
 nb_opt_again_read.mind	nbrd_is_byte	bound	255	1	code	an opcode above 255 is one of two bytes
 nb_opt_again_read.mind	nbrd_new	block	640	1	fits	the 16 words of the record of one instruction, and 64 words with 4 bits for each of 512 opcodes
+nb_lex_scan.mind	scan_ident_leaf	bound	64	1	sound	the byte that takes the second of two words of 64 bits, one bit for each byte: no limit of a length
+nb_lex_str.mind	hm_count_run	bound	64	1	sound	the byte that takes the second of two words of 64 bits, one bit for each byte: no limit of a length
+nb_opt_again_read.mind	nbrd_constant	bound	255	1	code	an opcode above 255 is one of two bytes
+nb_opt_rows_read.mind	nbrk_fill	bound	64	1	sound	the place of the record behind the 64 bytes in front of it: no limit of a length
+nb_opt_rows_read.mind	nbrk_fills_turn	bound	64	1	sound	the place of the rows behind the 64 bytes in front of them: no limit of a length
+nb_opt_surf_shows.mind	nbsc_far	bound	65536	2	sound	the largest factor of a counter: with a larger one the check is not shown, and the loop stays as it is

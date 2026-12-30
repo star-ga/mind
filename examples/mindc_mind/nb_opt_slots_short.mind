@@ -73,12 +73,16 @@ pub fn nbsg_seek(h: i64, from: i64, n: i64, t: i64, slots: i64) -> i64 {
             __mind_store_i64(nblv_get(h, 24) + count * 8, at);
             count = count + 1;
             let row: i64 = nbsg_row(h, s - 1);
-            if (__mind_load_i64(row) == 0) as i64 * (nbsl_use(e) == 1) as i64 == 1 {
-                __mind_store_i64(row, piece)
-            } else {
-                if __mind_load_i64(row) != piece {
-                    __mind_store_i64(row, 0 - 1)
+            let mut is: i64 = 0;
+            if __mind_load_i64(row) == 0 {
+                if nbsl_use(e) == 1 {
+                    is = 1;
                 }
+            }
+            if is == 1 {
+                let _s: i64 = __mind_store_i64(row, piece);
+            } else if __mind_load_i64(row) != piece {
+                let _s1: i64 = __mind_store_i64(row, 0 - 1);
             }
         }
         at = at + nbsl_len(e);
@@ -95,12 +99,20 @@ pub fn nbsg_last(h: i64, full: i64) -> i64 {
         let e: i64 = nbsg_word(h, u);
         let row: i64 = nbsg_row(h, nbsl_slot(e));
         let read: i64 = __mind_load_i64(row + 24);
-        if (__mind_load_i64(row) > 0) as i64 * (nbsl_use(e) == 1) as i64 * full > read {
+        let mut is: i64 = 0;
+        if __mind_load_i64(row) > 0 {
+            is = 1;
+        }
+        let mut is1: i64 = 0;
+        if nbsl_use(e) == 1 {
+            is1 = 1;
+        }
+        if is * is1 * full > read {
             let _g: i64 = nbmv_gone(nblv_get(h, 0) + at, nblv_get(h, 8) + at * 8, e);
         } else {
             __mind_store_i64(row + 8, __mind_load_i64(row + 8) + 1);
             // 1 for a read, 0 for a store
-            __mind_store_i64(row + 24, nbsl_use(e) - 1)
+            let _s: i64 = __mind_store_i64(row + 24, nbsl_use(e) - 1);
         }
         u = u - 1;
     }
@@ -113,7 +125,7 @@ pub fn nbsg_apart(h: i64, t: i64, slots: i64) -> i64 {
     while s < slots {
         __mind_store_i64(nbsl_at(t, slots, nbsl_number(), s), 0);
         if __mind_load_i64(nbsg_row(h, s)) > 0 {
-            __mind_store_i64(nbsl_at(t, slots, nbsl_trace(), s), nbsg_mark())
+            let _s: i64 = __mind_store_i64(nbsl_at(t, slots, nbsl_trace(), s), nbsg_mark());
         }
         s = s + 1;
     }
@@ -127,7 +139,7 @@ pub fn nbsg_alone(h: i64, t: i64, slots: i64) -> i64 {
     while s < slots {
         if __mind_load_i64(nbsg_row(h, s)) < 0 {
             place = place + 1;
-            __mind_store_i64(nbsl_at(t, slots, nbsl_place(), s), place)
+            let _s: i64 = __mind_store_i64(nbsl_at(t, slots, nbsl_place(), s), place);
         }
         s = s + 1;
     }
@@ -161,12 +173,12 @@ pub fn nbsg_units(h: i64, t: i64, slots: i64) -> i64 {
                 let left: i64 = __mind_load_i64(row + 8) - 1;
                 __mind_store_i64(row + 8, left);
                 if left == 0 {
-                    __mind_store_i64(taken + (__mind_load_i64(row + 16) - 1) * 8, 0)
+                    let _s: i64 = __mind_store_i64(taken + (__mind_load_i64(row + 16) - 1) * 8, 0);
                 }
                 at = nblv_get(h, 56) + __mind_load_i64(row + 16);
             }
             let uses: i64 = nblv_get(h, 40) + at * 8;
-            __mind_store_i64(uses, __mind_load_i64(uses) + 1)
+            let _s1: i64 = __mind_store_i64(uses, __mind_load_i64(uses) + 1);
         }
         u = u + 1;
     }
@@ -201,7 +213,7 @@ pub fn nbsg_near(h: i64, t: i64, slots: i64) -> i64 {
             p = p + 1;
         }
         if place < 17 {
-            __mind_store_i64(to + best * 8, place)
+            let _s: i64 = __mind_store_i64(to + best * 8, place);
         }
         place = place + 1;
     }
@@ -209,9 +221,13 @@ pub fn nbsg_near(h: i64, t: i64, slots: i64) -> i64 {
     while s < slots {
         let unit: i64 = __mind_load_i64(nbsg_row(h, s) + 16);
         let cell: i64 = nbsl_at(t, slots, nbsl_place(), s);
-        let old: i64 = __mind_load_i64(cell) + (unit > 0) as i64 * (nblv_get(h, 56) + unit);
+        let mut is: i64 = 0;
+        if unit > 0 {
+            is = 1;
+        }
+        let old: i64 = __mind_load_i64(cell) + is * (nblv_get(h, 56) + unit);
         if old > 0 {
-            __mind_store_i64(cell, __mind_load_i64(to + old * 8))
+            let _s1: i64 = __mind_store_i64(cell, __mind_load_i64(to + old * 8));
         }
         s = s + 1;
     }

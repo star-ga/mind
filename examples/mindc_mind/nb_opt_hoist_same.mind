@@ -185,11 +185,10 @@ pub fn nbhs_binder(buf: i64, node: i64, lo: i64, hi: i64) -> i64 {
     let mut r: i64 = 0;
     let mut i: i64 = 3;
     while i < 6 {
-        let c: i64 = if ((kids >> i) & 1) == 1 {
-            nblc_f(node, i)
-        } else {
-            0
-        };
+        let mut c: i64 = 0;
+        if ((kids >> i) & 1) == 1 {
+            c = nblc_f(node, i);
+        }
         r = r | nbhs_binder(buf, c, lo, hi);
         i = i + 1;
     }

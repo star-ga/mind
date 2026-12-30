@@ -53,7 +53,15 @@ pub fn nbtq_length(buf: i64, e: i64) -> i64 {
     at = at - 1;
     while at > first {
         let c: i64 = nbtq_byte(buf, at);
-        bad = bad + (c == 92) as i64 + (c < 32) as i64;
+        let mut is: i64 = 0;
+        if c == 92 {
+            is = 1;
+        }
+        let mut is1: i64 = 0;
+        if c < 32 {
+            is1 = 1;
+        }
+        bad = bad + is + is1;
         n = n + 1;
         at = at - 1;
     }
@@ -75,12 +83,20 @@ pub fn nbtq_text(ck: i64, e: i64) -> i64 {
     w
 }
 pub fn nbtq_known(ck: i64, w: i64) -> i64 {
+    let mut out: i64 = 0;
     let mut cell: i64 = nbiv_g(ck, 21);
+    let mut hit: i64 = 0;
     while cell != 0 {
         if __mind_load_i64(cell) == w {
-            return __mind_load_i64(cell + 8);
+            out = __mind_load_i64(cell + 8);
+            hit = 1;
+            cell = 0;
+        } else {
+            cell = __mind_load_i64(cell + 16);
         }
-        cell = __mind_load_i64(cell + 16);
+    }
+    if hit == 1 {
+        return out;
     }
     0
 }
@@ -118,14 +134,19 @@ pub fn nbtq_field(ck: i64, e: i64) -> i64 {
     // `addr`, `len`, from the last letter to the first one
     if end - nbl_f(e, 4) == 4 {
         let other: i64 = (nbtq_byte(buf, end - 1) - 114) | (nbtq_byte(buf, end - 2) - 100) | (nbtq_byte(buf, end - 3) - 100) | (nbtq_byte(buf, end - 4) - 97);
-        return (other == 0) as i64 * nbtq_first(w);
+        let mut is: i64 = 0;
+        if other == 0 {
+            is = 1;
+        }
+        return is * nbtq_first(w);
     }
     if end - nbl_f(e, 4) != 3 {
         return 0;
     }
     let other: i64 = (nbtq_byte(buf, end - 1) - 110) | (nbtq_byte(buf, end - 2) - 101) | (nbtq_byte(buf, end - 3) - 108);
     // The word that nbiv_val gives a literal that a pass made: no place, its value, the mark 1.
-    (other == 0) as i64 * nbiv_mix(nbiv_mix(nbiv_mix(nbiv_mix(1, 0), 0), n), 1)
+    let v: i64 = (other == 0) as i64 * nbiv_mix(nbiv_mix(nbiv_mix(nbiv_mix(1, 0), 0), n), 1);
+    v
 }
 // The text T when node e is `__mind_load_i64(T)`, else 0.
 pub fn nbtq_fixed(buf: i64, e: i64) -> i64 {
@@ -199,23 +220,39 @@ pub fn nbtq_if(ck: i64, e: i64, way: i64, sa: i64, n: i64, i: i64) -> i64 {
 // 1 iff a call of f with n arguments may run its body: with these rules a parameter may be a text.
 pub fn nbtq_enters(ck: i64, f: i64, n: i64) -> i64 {
     let buf: i64 = nbiv_g(ck, 0);
-    if nbtq_on(ck) * (nbl_f(f, 5) != 0) as i64 * (nbl_f(f, 6) / 2 == n) as i64 == 0 {
+    let c: i64 = nbtq_on(ck) * (nbl_f(f, 5) != 0) as i64 * (nbl_f(f, 6) / 2 == n) as i64;
+    if c == 0 {
         return 0;
     }
     let mut i: i64 = 0;
+    let mut hit: i64 = 0;
     while i < n {
         let ty: i64 = nbl_f(__mind_load_i64(nbl_f(f, 4) + i * 8), 4);
         if ty == 0 {
-            return 0;
+            hit = 1;
+            i = n;
+        } else {
+            let lo: i64 = nbl_f(ty, 1);
+            let len: i64 = nbl_f(ty, 2) - lo;
+            // `i64`, `f64`, or `String` read as `Str` and `ing`
+            let other: i64 = (len - 6) | ((__mind_load_i64(buf + lo) & 16777215) - 7500883) | ((__mind_load_i64(buf + lo + 3) & 16777215) - 6778473);
+            let mut is: i64 = 0;
+            if other == 0 {
+                is = 1;
+            }
+            let mut is1: i64 = 0;
+            if len == 3 {
+                is1 = 1;
+            }
+            if is + is1 * nbio_wide_at(buf, lo) == 0 {
+                hit = 1;
+                i = n;
+            }
+            i = i + 1;
         }
-        let lo: i64 = nbl_f(ty, 1);
-        let len: i64 = nbl_f(ty, 2) - lo;
-        // `i64`, `f64`, or `String` read as `Str` and `ing`
-        let other: i64 = (len - 6) | ((__mind_load_i64(buf + lo) & 16777215) - 7500883) | ((__mind_load_i64(buf + lo + 3) & 16777215) - 6778473);
-        if (other == 0) as i64 + (len == 3) as i64 * nbio_wide_at(buf, lo) == 0 {
-            return 0;
-        }
-        i = i + 1;
+    }
+    if hit == 1 {
+        return 0;
     }
     if nbio_none(buf, f) == 1 {
         return 1;
@@ -226,7 +263,8 @@ pub fn nbtq_enters(ck: i64, f: i64, n: i64) -> i64 {
     if (__mind_load_i64(buf + arrow) & 65535) != 15917 {
         return 0;
     }
-    nbio_wide_at(buf, ty) * (nbio_word(buf, ty + 3, end) == end) as i64
+    let v: i64 = nbio_wide_at(buf, ty) * (nbio_word(buf, ty + 3, end) == end) as i64;
+    v
 }
 
 // 1 iff the body rw of fn node does what the body of node does.
@@ -255,18 +293,29 @@ pub fn nbtq_same(buf: i64, node: i64, rw: i64, ordered: i64, n_fns: i64, user_lo
 pub fn nbtq_record(rod: i64, base: i64, at: i64, buf: i64, e: i64) -> i64 {
     let r: i64 = rod + 8 + (at - base);
     let mut n: i64 = nbtq_length(buf, e);
-    if (n < 0) as i64 + (at < base) as i64 + (at + 24 > base + __mind_load_i64(rod)) as i64 > 0 {
+    let mut is: i64 = 0;
+    if n < 0 {
+        is = 1;
+    } else if at < base {
+        is = 1;
+    }
+    if is == 1 {
+        return 0;
+    }
+    if at + 24 > base + __mind_load_i64(rod) {
         return 0;
     }
     if ((__mind_load_i64(r + 8) - n) | __mind_load_i64(r + 16)) != 0 {
         return 0;
     }
     let text: i64 = rod + 8 + (__mind_load_i64(r) - base);
+    let mut out: i64 = 1;
     while n > 0 {
         n = n - 1;
         if nbtq_byte(text, n) != nbtq_byte(buf, nbl_f(e, 1) + 1 + n) {
-            return 0;
+            out = 0;
+            n = 0;
         }
     }
-    1
+    out
 }

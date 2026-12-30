@@ -17,10 +17,28 @@ pub fn nbsc_way(old: i64, new: i64, last: i64) -> i64 {
 
 // The address rbp - v of a block, rbp - w in the new code. Its slots must all go the same way, each to a place of its own.
 pub fn nbsc_block(x: i64, v: i64, w: i64) -> i64 {
-    if (v < 8) as i64 + (w < 8) as i64 + (v % 8 != 0) as i64 + (w % 8 != 0) as i64 > 0 {
+    let mut is: i64 = 0;
+    let mut is1: i64 = 0;
+    if v < 8 {
+        is1 = 1;
+    } else if w < 8 {
+        is1 = 1;
+    }
+    if is1 == 1 {
+        is = 1;
+    } else if v % 8 != 0 {
+        is = 1;
+    }
+    if is == 1 {
         return 0;
     }
-    if (v / 8 > __mind_load_i64(x + 32)) as i64 + (w / 8 > __mind_load_i64(x + 40)) as i64 > 0 {
+    if w % 8 != 0 {
+        return 0;
+    }
+    if v / 8 > __mind_load_i64(x + 32) {
+        return 0;
+    }
+    if w / 8 > __mind_load_i64(x + 40) {
         return 0;
     }
     let way: i64 = nbsc_way(v / 8, w / 8, 0);
@@ -29,24 +47,42 @@ pub fn nbsc_block(x: i64, v: i64, w: i64) -> i64 {
         return 1;
     }
     let count: i64 = nbsc_count(__mind_load_i64(x + 48), v / 8);
-    if (count == 0) as i64 + (count > v / 8) as i64 + (count > w / 8) as i64 > 0 {
+    let mut is2: i64 = 0;
+    if count == 0 {
+        is2 = 1;
+    } else if count > v / 8 {
+        is2 = 1;
+    }
+    if is2 == 1 {
+        return 0;
+    }
+    if count > w / 8 {
         return 0;
     }
     let mut j: i64 = 0;
+    let mut hit: i64 = 0;
     while j < count {
         let old: i64 = __mind_load_i64(ways + v - j * 8);
         let there: i64 = __mind_load_i64(x + 96) + w - j * 8;
         if old != 0 {
             if old / 2 != way / 2 {
-                return 0;
+                hit = 1;
+                j = count;
             }
         }
-        if __mind_load_i64(there) * (__mind_load_i64(there) - (v / 8 - j)) != 0 {
-            return 0;
+        if hit == 0 {
+            if __mind_load_i64(there) * (__mind_load_i64(there) - (v / 8 - j)) != 0 {
+                hit = 1;
+                j = count;
+            } else {
+                __mind_store_i64(ways + v - j * 8, old | way);
+                __mind_store_i64(there, v / 8 - j);
+                j = j + 1;
+            }
         }
-        __mind_store_i64(ways + v - j * 8, old | way);
-        __mind_store_i64(there, v / 8 - j);
-        j = j + 1;
+    }
+    if hit == 1 {
+        return 0;
     }
     __mind_store_i64(ways + v, way + 1);
     1
@@ -56,15 +92,22 @@ pub fn nbsc_block(x: i64, v: i64, w: i64) -> i64 {
 pub fn nbsc_count(blocks: i64, last: i64) -> i64 {
     let mut b: i64 = blocks;
     let mut count: i64 = 0;
+    let mut hit: i64 = 0;
     while b != 0 {
         let size: i64 = __mind_load_i64(b + 8);
         if __mind_load_i64(b) + size == last {
             if count * (count - size) != 0 {
-                return 0;
+                hit = 1;
+                b = 0;
             }
             count = size;
         }
-        b = __mind_load_i64(b + 16);
+        if hit == 0 {
+            b = __mind_load_i64(b + 16);
+        }
+    }
+    if hit == 1 {
+        return 0;
     }
     count
 }

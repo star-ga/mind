@@ -22,7 +22,7 @@ import nb_opt_pack;
 import nb_opt_slots;
 
 // `code` with its slots shared and the check of a large frame, or no code. Its `sub rsp,frame` stands at `off`; `blocks`:
-// nbfb_note; `full` = 1 at the level full. A component build (ctx) keeps the places of its records.
+// nbfb_note; `full` = 1 asks for it (each caller does). A component build (ctx) keeps the places of its records.
 pub fn nbag_framed(code: String, off: i64, frame: i64, ctx: i64, blocks: i64, full: i64, buf: i64, node: i64) -> String {
     let n: i64 = string_len(code);
     let old: i64 = nbag_copy(string_addr(code), n);

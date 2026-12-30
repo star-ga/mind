@@ -146,11 +146,10 @@ pub fn nbcl_made(cx: i64, body: i64, k: i64, call: i64, which: i64) -> i64 {
     let sa: i64 = __mind_alloc(n * 8 + 24);
     let mut i: i64 = 0;
     while i < n {
-        let to: i64 = if i < k {
-            i
-        } else {
-            i + 2
-        };
+        let mut to: i64 = i;
+        if i >= k {
+            to = i + 2;
+        }
         __mind_store_i64(sa + to * 8, __mind_load_i64(old + i * 8));
         i = i + 1;
     }

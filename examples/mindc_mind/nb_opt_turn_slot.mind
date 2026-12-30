@@ -10,6 +10,7 @@
 // PART RULE: intrinsics and other parts only.
 
 import nb_opt_home_read;
+import nb_opt_home_roles;
 
 // x: the operand cell of nb_opt_home_read.mind.
 // 1 when the instruction names the frame in another way than as one whole slot.
@@ -44,23 +45,128 @@ pub fn nbts_eight(x: i64) -> i64 {
     if op < 3840 {
         // The odd ones below 64, imul, the group of a number, test, mov, the shifts, not to idiv, inc.
         // Not here: movsxd, lea, and each one of a byte.
-        let sum: i64 = (op < 64) as i64 * (op & 1) + (op == 105) as i64 + (op == 107) as i64 + (op == 129) as i64 + (op == 131) as i64;
-        let move: i64 = (op == 133) as i64 + (op == 137) as i64 + (op == 139) as i64 + (op == 199) as i64 + (op == 255) as i64;
-        let shift: i64 = (op == 193) as i64 + (op == 209) as i64 + (op == 211) as i64 + (op == 247) as i64;
+        let mut is: i64 = 0;
+        if op < 64 {
+            is = 1;
+        }
+        let mut is1: i64 = 0;
+        if op == 105 {
+            is1 = 1;
+        }
+        let mut is2: i64 = 0;
+        if op == 107 {
+            is2 = 1;
+        }
+        let mut is3: i64 = 0;
+        if op == 129 {
+            is3 = 1;
+        }
+        let mut is4: i64 = 0;
+        if op == 131 {
+            is4 = 1;
+        }
+        let sum: i64 = is * (op & 1) + is1 + is2 + is3 + is4;
+        let mut is5: i64 = 0;
+        if op == 133 {
+            is5 = 1;
+        }
+        let mut is6: i64 = 0;
+        if op == 137 {
+            is6 = 1;
+        }
+        let mut is7: i64 = 0;
+        if op == 139 {
+            is7 = 1;
+        }
+        let mut is8: i64 = 0;
+        if op == 199 {
+            is8 = 1;
+        }
+        let mut is9: i64 = 0;
+        if op == 255 {
+            is9 = 1;
+        }
+        let move: i64 = is5 + is6 + is7 + is8 + is9;
+        let mut is10: i64 = 0;
+        if op == 193 {
+            is10 = 1;
+        }
+        let mut is11: i64 = 0;
+        if op == 209 {
+            is11 = 1;
+        }
+        let mut is12: i64 = 0;
+        if op == 211 {
+            is12 = 1;
+        }
+        let mut is13: i64 = 0;
+        if op == 247 {
+            is13 = 1;
+        }
+        let shift: i64 = is10 + is11 + is12 + is13;
         return big * (sum + move + shift);
     }
     let k: i64 = op - 3840;
     if pfx == 242 {
         // The operations of one f64; cvtsi2sd reads 8 bytes with a REX.W.
-        let sum: i64 = (k >= 88) as i64 * (k < 96) as i64 * (k != 91) as i64;
-        return sum + (k == 16) as i64 + (k == 17) as i64 + (k == 44) as i64 + (k == 81) as i64 + (k == 194) as i64 + (k == 42) as i64 * big;
+        let mut is14: i64 = 0;
+        if k >= 88 {
+            is14 = 1;
+        }
+        let mut is15: i64 = 0;
+        if k < 96 {
+            is15 = 1;
+        }
+        let mut is16: i64 = 0;
+        if k != 91 {
+            is16 = 1;
+        }
+        let sum: i64 = is14 * is15 * is16;
+        let mut is17: i64 = 0;
+        if k == 16 {
+            is17 = 1;
+        }
+        let mut is18: i64 = 0;
+        if k == 17 {
+            is18 = 1;
+        }
+        let mut is19: i64 = 0;
+        if k == 44 {
+            is19 = 1;
+        }
+        let mut is20: i64 = 0;
+        if k == 81 {
+            is20 = 1;
+        }
+        let mut is21: i64 = 0;
+        if k == 194 {
+            is21 = 1;
+        }
+        let mut is22: i64 = 0;
+        if k == 42 {
+            is22 = 1;
+        }
+        return sum + is17 + is18 + is19 + is20 + is21 + is22 * big;
     }
     if pfx == 102 {
         // ucomisd, movq
-        return (k == 46) as i64 + big * ((k == 110) as i64 + (k == 126) as i64);
+        let mut is23: i64 = 0;
+        if k == 46 {
+            is23 = 1;
+        }
+        let mut is24: i64 = 0;
+        if k == 110 {
+            is24 = 1;
+        }
+        let mut is25: i64 = 0;
+        if k == 126 {
+            is25 = 1;
+        }
+        return is23 + big * (is24 + is25);
     }
     // cmov, imul, bt
-    big * (pfx == 0) as i64 * (((k & 240) == 64) as i64 + (k == 175) as i64 + (k == 186) as i64)
+    let v: i64 = big * (pfx == 0) as i64 * (((k & 240) == 64) as i64 + (k == 175) as i64 + (k == 186) as i64);
+    v
 }
 // 1 when the instruction whose opcode stands at q reads or writes 16 bytes: movups, movapd and the operations
 // of two f64.

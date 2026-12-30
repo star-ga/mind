@@ -43,14 +43,22 @@ pub fn nbrt_nodes(e: i64, left: i64) -> i64 {
     n
 }
 pub fn nbrt_nodes_list(a: i64, n: i64, step: i64, off: i64, left: i64) -> i64 {
+    let mut out: i64 = 0;
     let mut rest: i64 = left;
     let mut i: i64 = 0;
+    let mut hit: i64 = 0;
     while i < n {
         if rest < 0 {
-            return rest;
+            out = rest;
+            hit = 1;
+            i = n;
+        } else {
+            rest = nbrt_nodes(__mind_load_i64(a + i * step + off), rest);
+            i = i + 1;
         }
-        rest = nbrt_nodes(__mind_load_i64(a + i * step + off), rest);
-        i = i + 1;
+    }
+    if hit == 1 {
+        return out;
     }
     rest
 }
@@ -266,11 +274,11 @@ pub fn nbrt_bits(lx: i64, b: i64) -> i64 {
     while i < nbtb_count(nbrt_x(lx, 9)) {
         let r: i64 = nbtb_row(nbrt_x(lx, 9), i);
         let v: i64 = nbrt_size(lx, ast_child0(__mind_load_i64(r)), __mind_load_i64(r + 8), b);
-        most = if v > most {
-            v
+        if v > most {
+            most = v;
         } else {
-            most
-        };
+            most = most;
+        }
         i = i + 1;
     }
     if most <= nbrt_limit() {

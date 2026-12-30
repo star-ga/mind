@@ -45,7 +45,7 @@ pub fn nbzs_find(w: i64) -> i64 {
     while f < nbzs_g(w, 6) {
         // A function without code has the place -1 (nbu_wrote), and keeps it.
         if __mind_load_i64(nbzs_g(w, 5) + f * 8) >= 0 {
-            __mind_store_i32(mark + __mind_load_i64(nbzs_g(w, 5) + f * 8) * 4, f + 1)
+            let _s: i64 = __mind_store_i32(mark + __mind_load_i64(nbzs_g(w, 5) + f * 8) * 4, f + 1);
         }
         f = f + 1;
     }
@@ -62,29 +62,38 @@ pub fn nbzs_find(w: i64) -> i64 {
 }
 // The first byte of the next function behind the byte `at`, or the end of the image.
 pub fn nbzs_next(w: i64, at: i64) -> i64 {
+    let mut out: i64 = 0;
     let mark: i64 = nbzs_g(w, 7);
     let n: i64 = nbzs_g(w, 1);
     let mut p: i64 = at + 1;
+    let mut hit: i64 = 0;
     while p < n {
         if __mind_load_i32(mark + p * 4) != 0 {
-            return p;
+            out = p;
+            hit = 1;
+            p = n;
         }
         p = p + 1;
+    }
+    if hit == 1 {
+        return out;
     }
     n
 }
 // 1 when the function has a system call (0F 05), as each stop has: only then its instructions are read.
 pub fn nbzs_has_stop(base: i64, n: i64) -> i64 {
     let mut p: i64 = 0;
+    let mut out: i64 = 0;
     while p + 1 < n {
         if nbpr_byte(base + p) == 15 {
             if nbpr_byte(base + p + 1) == 5 {
-                return 1;
+                out = 1;
+                p = n;
             }
         }
         p = p + 1;
     }
-    0
+    out
 }
 // List the places of the function in the bytes a to b, or none when an instruction of it is not known. The answer is the count
 // of its stops of an `assert`: the ones that the walk came to, and in a function that it cannot read the ones at any byte.
@@ -95,16 +104,19 @@ pub fn nbzs_walk(w: i64, a: i64, b: i64) -> i64 {
     let mut at: i64 = 0;
     let mut all: i64 = 0;
     while at < n {
-        all = all + (nbhd_trap(base, n, at) > 0) as i64;
+        let mut is: i64 = 0;
+        if nbhd_trap(base, n, at) > 0 {
+            is = 1;
+        }
+        all = all + is;
         if nbzs_block(base, n, at) > 0 {
             let _p: i64 = nbzs_add(w, a + at);
         }
         let still: i64 = nbpk_still(base, n, at, 0) - at;
-        let len: i64 = if still > 0 {
-            still
-        } else {
-            nbpr_read(base + at) % 32
-        };
+        let mut len: i64 = still;
+        if still <= 0 {
+            len = nbpr_read(base + at) % 32;
+        }
         at = nbpk_next(at, len, n);
     }
     if at != n {
@@ -117,7 +129,11 @@ pub fn nbzs_traps(base: i64, n: i64) -> i64 {
     let mut all: i64 = 0;
     while p < n {
         let len: i64 = nbhd_trap(base, n, p);
-        all = all + (len > 0) as i64;
+        let mut is: i64 = 0;
+        if len > 0 {
+            is = 1;
+        }
+        all = all + is;
         p = p + len + nbpr_is(len, 0);
     }
     all

@@ -1,0 +1,37 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The last-definition table of a fn array (nb_lastdef.mind), asked about one node: does the prune keep it?
+// PART RULE: intrinsics and other parts only.
+
+// 1 iff `node` is in kept[0..n). Both lists run in item order, so the search starts
+// after the last hit (the spare word kept[n], 0 at first) and goes round once.
+pub fn nbld_is_kept(node: i64, kept: i64, n: i64) -> i64 {
+    let from: i64 = __mind_load_i64(kept + n * 8);
+    let at: i64 = nbld_node_from(node, kept, from, n);
+    let k: i64 = if at < n {
+        at
+    } else {
+        nbld_node_from(node, kept, 0, from)
+    };
+    if at == n {
+        if k == from {
+            return 0;
+        }
+    }
+    __mind_store_i64(kept + n * 8, k + 1);
+    1
+}
+// The first k in [a, b) with kept[k] == node, or b.
+pub fn nbld_node_from(node: i64, kept: i64, a: i64, b: i64) -> i64 {
+    let mut lim: i64 = b;
+    let mut k: i64 = a;
+    while k < lim {
+        if __mind_load_i64(kept + k * 8) == node {
+            lim = k;
+        }
+        k = k + 1;
+    }
+    lim
+}
