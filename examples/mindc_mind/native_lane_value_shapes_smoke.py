@@ -591,9 +591,9 @@ def _encoder_table(row: dict, compiler: str, case_dir: pathlib.Path) -> list[str
 
 
 # A row with `notes` is built again with each of these comments in every gap between two words behind its first line:
-# the same answer, and the same rules in the image.
+# the same answer, and the same rules in the image. An attribute is one word: the front door takes no comment in it (attr_is_read).
 NOTES = ("// # -> f64", "// # -> i64")
-WORDS = re.compile(r'//[^\n]*|"(?:\\.|[^"\\])*"|\w+(?:\.\d\w*)?|->|=>|\.\.=?|::|<<|>>|[<>=!]=|&&|\|\||[-+*/%&|^]=|\S')
+WORDS = re.compile(r'//[^\n]*|"(?:\\.|[^"\\])*"|#\[[^\]\n]*\]|\w+(?:\.\d\w*)?|->|=>|\.\.=?|::|<<|>>|[<>=!]=|&&|\|\||[-+*/%&|^]=|\S')
 
 
 def _noted(text: str, note: str) -> str:
