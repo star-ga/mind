@@ -289,3 +289,22 @@ fn separated_bang_is_a_statement_not_a_macro() {
         ],
     );
 }
+
+/// `p .a` is a field of the value `p`, and `p.a` can be a path of an enum `p`. So the blank stays
+/// behind the name of an enum at any depth, and behind each name of a file with an import.
+#[test]
+fn a_blank_behind_the_name_of_an_enum_is_kept() {
+    let body = "fn f(p: P) -> i64 {\n    p .a\n}\n";
+    for (head, is_kept) in [
+        ("struct P {\n    a: i64,\n}\n", false),
+        ("enum q {\n    X,\n}\n", false),
+        ("enum p {\n    X,\n}\n", true),
+        ("mod m {\n    enum p {\n        X,\n    }\n}\n", true),
+        ("import std.fs;\n", true),
+    ] {
+        let text = format_source(&format!("{head}\n{body}"), &Default::default());
+        let text = text.unwrap_or_else(|why| panic!("{head}: {why}"));
+        assert_eq!(text.contains("p .a"), is_kept, "{text}");
+        assert_eq!(text.contains("p.a"), !is_kept, "{text}");
+    }
+}

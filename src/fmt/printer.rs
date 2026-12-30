@@ -102,7 +102,7 @@ struct Printer<'a> {
     cfg: &'a MindcraftFormatConfig,
     indent: usize,
     module: &'a Module,
-    /// The names of the enums of the file, at any depth.
+    /// The names of the enums of the file, at any depth. Empty in a file with an import.
     enums: HashSet<&'a str>,
     /// An `import` stands somewhere in the file, so a name can be an enum of another file.
     has_import: bool,
@@ -182,8 +182,10 @@ pub(super) fn print_module(
     let (module, trivia, code) = parsed;
     let lines = LineIndex::build(src);
     let is_import = |node: &Node| matches!(node, Node::Import { .. });
+    let has_import = module.items.iter().any(|item| any(item, &is_import));
     let mut enums = HashSet::new();
-    for item in &module.items {
+    // In a file with an import `is_split_path` never asks for a name.
+    for item in module.items.iter().filter(|_| !has_import) {
         walk(item, &mut |node| {
             if let Node::EnumDef { name, .. } = node {
                 enums.insert(name.as_str());
@@ -196,7 +198,7 @@ pub(super) fn print_module(
         indent: 0,
         module,
         enums,
-        has_import: module.items.iter().any(|item| any(item, &is_import)),
+        has_import,
         src,
         code,
         trivia: TriviaMap::build(trivia, &lines),
