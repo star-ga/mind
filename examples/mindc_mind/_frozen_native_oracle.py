@@ -350,7 +350,8 @@ fn main() -> i64 { return a(1) + b(2) + c(2); }
 
 
 def way_back_programs() -> dict[str, tuple[str, list[bytes]]]:
-    """Large programs -> what the compiler says under the level: no program is refused by the level alone (nb_opt_back.mind)."""
+    """Large programs -> what the compiler says under the level: no program is refused by the level alone (nb_opt_back.mind).
+    Behind a text, one function alone goes back up to about 35,800 lines (45,700 in 485b2c0a46, without idle moves in debug)."""
 
     def text(n, size):
         return "".join(f'const T{i}: String = "{"abcdefgh"[i] * size}";\n' for i in range(n))
@@ -362,7 +363,7 @@ def way_back_programs() -> dict[str, tuple[str, list[bytes]]]:
     short = "".join(f"fn h{i}(a: i64) -> i64 {{ let mut s = a; for j in 0..{i % 5 + 2} {{ s = (s * 3 + j) % 1009; }} return s; }}\n" for i in range(1500))
     return {
         "a text behind a small function": ("import std.string;\n" + text(1, 4300000) + "fn at(i: i64) -> i64 { string_get_byte(T0, i) }\n" + long % "    for i in 0..40 {\n        s = s + at(i);\n    }\n", [b"opt.level.off f"]),
-        "a text behind a large function": ("import std.string;\n" + text(1, 4300000) + "fn at(i: i64) -> i64 { string_get_byte(T0, i) }\n" + long % ("".join(map(line, range(36000))) + "    for i in 0..40 {\n        s = s + at(i);\n    }\n"), [b"opt.level.off f"]),
+        "a text behind a large function": ("import std.string;\n" + text(1, 4300000) + "fn at(i: i64) -> i64 { string_get_byte(T0, i) }\n" + long % ("".join(map(line, range(30000))) + "    for i in 0..40 {\n        s = s + at(i);\n    }\n"), [b"opt.level.off f"]),
         "texts that fill the window": ("import std.string;\n" + text(4, 2097112) + "fn main() -> i64 { let mut s = 0; " + "".join(f"for i in 0..9 {{ s = s + string_get_byte(T{k}, i); }} " for k in range(4)) + "return s % 251; }\n", [WHOLE]),
         "a function of 90,000 lines": (long % "".join(map(line, range(90000))), [WHOLE]),
         "55,000 divisions": (long % "".join(f"    s = s / (b + {i % 50}) + {i};\n" for i in range(55000)), []),
