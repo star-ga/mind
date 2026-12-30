@@ -131,6 +131,8 @@ fn constant(name: &str) -> Option<Ty> {
 /// Give each name and literal of `pattern`, matched on a value of the type `of`, with its type.
 pub(super) fn pattern(pattern_: &Pattern, of: Ty, leaf: &mut dyn FnMut(&Pattern, Ty)) {
     match pattern_ {
+        // `None` is a variant and binds no name: a `None` in the arm has the type of its own place.
+        Pattern::Ident(name) if name == "None" => {}
         Pattern::Ident(_) | Pattern::Literal(_) => leaf(pattern_, of),
         Pattern::Tuple(parts) => {
             for (at, part) in parts.iter().enumerate() {
