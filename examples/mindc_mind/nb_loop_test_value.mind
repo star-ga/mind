@@ -218,23 +218,17 @@ pub fn nbrv_points(buf: i64, leaf: i64, size: i64) -> i64 {
 }
 
 // ---- the parts of the test ----
-// The test is an `&` of `Y >= 0` and `Y >> k == 0`, and Y an `|` of sums. The sign and the bits from k on
-// of Y are 0 only when they are 0 in each sum s: s is 0 or more, or in 0..2^k-1. A row for each
-// sum: s, its values, k (63 for `0 or more`). The answer is 0 for any other form.
+// The test is `X == 0`, X an `|` of parts `Y >> k`, and Y an `|` of sums. X is 0 only when each part is 0,
+// and a part only when no sum s in it has its sign or a bit from k on: s is in 0..2^k-1, with k = 63 it is
+// 0 or more. A row for each sum: s, its values, k. The answer is 0 for any other form.
 pub fn nbrv_facts(ex: i64, e: i64) -> i64 {
     if nblc_f(e, 0) != 3 {
         return 0;
     }
-    if nblc_f(e, 6) == 11 {
-        return nbrv_facts(ex, nblc_f(e, 3)) * nbrv_facts(ex, nblc_f(e, 4));
-    }
-    if nbrv_is(nbrv_x(ex, 0), nblc_f(e, 4), 0) == 0 {
+    if nblc_f(e, 6) != 7 {
         return 0;
     }
-    if nblc_f(e, 6) == 9 {
-        return nbrv_sums(ex, nblc_f(e, 3), 63);
-    }
-    if nblc_f(e, 6) != 7 {
+    if nbrv_is(nbrv_x(ex, 0), nblc_f(e, 4), 0) == 0 {
         return 0;
     }
     nbrv_shifted(ex, nblc_f(e, 3))
@@ -242,6 +236,9 @@ pub fn nbrv_facts(ex: i64, e: i64) -> i64 {
 pub fn nbrv_shifted(ex: i64, e: i64) -> i64 {
     if nblc_f(e, 0) != 3 {
         return 0;
+    }
+    if nblc_f(e, 6) == 12 {
+        return nbrv_shifted(ex, nblc_f(e, 3)) * nbrv_shifted(ex, nblc_f(e, 4));
     }
     if nblc_f(e, 6) != 15 {
         return 0;

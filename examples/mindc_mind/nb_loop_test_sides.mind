@@ -287,7 +287,7 @@ pub fn nbrv_split(ex: i64, e: i64) -> i64 {
     __mind_store_i64(r + 8, 0);
     r
 }
-// 1 iff each sum of the test has a value; the values are kept.
+// 1 iff each sum of the test (nbrv_facts) has a value; the values are kept.
 pub fn nbrv_parts(ex: i64, i: i64) -> i64 {
     if i >= nbtb_count(nbrv_x(ex, 8)) {
         return 1;

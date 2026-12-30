@@ -8,7 +8,7 @@
 // T asks for a value 0 or more at each corner of each comparison. Two checks with one text, one in
 // each arm of an `if`, give the same values: a value stands in T one time. T also holds each name
 // between two bounds. An `|` of numbers has a sign, or a bit from bit k on, exactly when one of them
-// has it, so one shift and one comparison ask all names.
+// has it, so one shift asks all names, one shift all values, and one comparison both.
 // PART RULE: intrinsics and other parts only.
 
 import nb_ast;
@@ -82,15 +82,17 @@ pub fn nbrt_values(lx: i64) -> i64 {
     vals
 }
 
-// T: `(x + 2^b | y + 2^b ..) >> (b + 1) == 0`, then `v >= 0` for each value.
+// T: `((x + 2^b | y + 2^b ..) >> (b + 1) | (v | w ..) >> 63) == 0`
 pub fn nbrt_all(lx: i64) -> i64 {
     let b: i64 = nbrt_x(lx, 14);
-    let mut c: i64 = nbrt_bin(op_eq(), nbrt_bin(op_shr(), nbrt_name_sums(lx, b), nbrt_int(b + 1)), nbrt_int(0));
     let vals: i64 = nbrt_values(lx);
+    let mut all: i64 = 0;
     let mut k: i64 = 0;
     while k < nbtb_count(vals) {
-        c = nbrt_and(c, nbrt_bin(op_ge(), __mind_load_i64(nbtb_row(vals, k)), nbrt_int(0)));
+        all = nbrt_or(all, __mind_load_i64(nbtb_row(vals, k)));
         k = k + 1;
     }
-    c
+    let far: i64 = nbrt_bin(op_shr(), nbrt_name_sums(lx, b), nbrt_int(b + 1));
+    let less: i64 = nbrt_bin(op_shr(), all, nbrt_int(63));
+    nbrt_bin(op_eq(), nbrt_bin(op_bitor(), far, less), nbrt_int(0))
 }

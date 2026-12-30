@@ -98,8 +98,11 @@ the loop as written
 
 T says that no round stops: for each comparison of a check, the difference of its two sides is 0 or more
 at each corner of the ranges of the counter and of the index in it, and each name is so small that no
-side can overflow. When T holds, the new loop runs and the loop as written has no round left. When it does
-not hold, the loop as written runs all rounds, so a stop comes in the same round as before.
+side can overflow. T is one comparison, `((x + 2^b | y + 2^b ..) >> (b + 1) | (d | e ..) >> 63) == 0`, with the
+names x, y and the differences d, e: an `|` has a sign, or a bit from some place on, exactly when one of its
+numbers has it. A difference that two checks share stands in T one time. When T holds, the new loop runs and
+the loop as written has no round left. When it does not hold, the loop as written runs all rounds, so a stop
+comes in the same round as before.
 
 | stays as written | why |
 |---|---|
