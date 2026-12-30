@@ -10,7 +10,7 @@
          f64 -> i64 saturating (NaN -> 0, >= 2^63 -> INT64_MAX, < -2^63 ->
          INT64_MIN, else truncate), i64 -> f64 round-to-nearest-even,
          i64 -> i32 two's-complement wrap
-  detmath exp / log: the std/detmath.mind bodies (no libm) compiled natively
+  detmath exp / log: the bodies of std/detmath.mind and its parts std/detmath_*.mind (no libm) compiled natively
 
 Every program is compiled by a stage1 compiler ELF built from this tree's
 main.mind by the frozen pure-MIND seed, run, and its stdout words are compared
@@ -147,7 +147,11 @@ def conv_cases(rng: random.Random):
     return cases
 
 
-# ---- detmath: exp and log from std/detmath.mind, the whole module as the text of the program ----
+# ---- detmath: exp and log from std.detmath, the module as the text of the program, its parts as std ----
+def detmath_parts() -> bytes:
+    return b"".join(p.read_bytes() + b"\n" for p in sorted(DETMATH.parent.glob("detmath_*.mind")))
+
+
 def py_exp(x: float) -> float:
     if x != x:
         return x
@@ -274,14 +278,14 @@ def refuse_family(stage1, tdp: pathlib.Path) -> int:
 
 
 # ---- detmath routed: BARE exp/log resolved to std/detmath.mind (no libm) -------
-# The user program carries NO detmath body. The image composes std/detmath.mind into
+# The user program carries NO detmath body. The image composes std.detmath and its parts into
 # the std blob at its manifest position (the blob a `detmath -> seed` manifest row
 # produces at the integration reseed); stage1 resolves the bare call to the detmath
 # body, prunes every other detmath fn, and the result is bit-exact vs an independent
 # Python re-execution. With today's pinned blob the bare call must refuse.
 def routed_blob() -> bytes:
     from _stdlib_manifest import _rows, STD_DIR
-    mods = [m for m, seed, _ in _rows() if seed == "seed" or m == "detmath"]
+    mods = [m for m, seed, _ in _rows() if seed == "seed" or m == "detmath" or m.startswith("detmath_")]
     return b"".join((STD_DIR / f"{m}.mind").read_bytes() + b"\n" for m in mods)
 
 
@@ -328,11 +332,11 @@ def routed_family(stage1, tdp: pathlib.Path, rng: random.Random) -> int:
     return fails
 
 
-def run_family(name: str, cases, stage1, tdp: pathlib.Path, prelude: str = "") -> int:
+def run_family(name: str, cases, stage1, tdp: pathlib.Path, prelude: str = "", blob: bytes | None = None) -> int:
     src = program([c[1] for c in cases], prelude)
     (tdp / f"{name}.mind").write_text(src)
     fails = 0
-    rc, elf, err = w.native_compile(stage1, src)
+    rc, elf, err = w.native_compile(stage1, src, blob)
     nat = None
     if not elf:
         check(False, f"{name}: stage1 refused rc={rc} {err.strip()[-160:]}")
@@ -395,7 +399,7 @@ def main() -> int:
         fails += run_family("sqrt", sqrt_cases(rng), stage1, tdp)
         fails += shadow_case(stage1, tdp)
         fails += run_family("conv", conv_cases(rng), stage1, tdp)
-        fails += run_family("detmath", detmath_cases(rng), stage1, tdp, detmath_prelude())
+        fails += run_family("detmath", detmath_cases(rng), stage1, tdp, detmath_prelude(), w.std_blob() + detmath_parts())
         fails += refuse_family(stage1, tdp)
         fails += routed_family(stage1, tdp, random.Random(7))
         libm_disagreement(tdp)
