@@ -9,7 +9,8 @@
 //!
 //! The tables of `std.detmath` are constant arrays. The programs of `tests/std_detmath_tables/` show
 //! that each end of a table is read right, that 1,300,000 results have the bits of the text that had
-//! a `match` in place of each table, and that a call makes no table anew. Mutants: another last
+//! a `match` in place of each table, that `atan2` is right beside the middle of two `f64` and `sin`
+//! beside each far multiple of pi/2, and that a call makes no table anew. Mutants: another last
 //! digit in a row; a table as an array that the function writes; an index that is one too large.
 //!
 //! Gate: `cargo test --no-default-features --features
@@ -118,7 +119,8 @@ fn last_line(name: &str, wanted: &str) {
 
 #[test]
 fn each_end_of_a_table_has_the_bits_of_its_row() {
-    last_line("ends", "79");
+    last_line("ends", "57");
+    last_line("middles", "100");
     let dir = scratch_dir("detmath_tables_tested");
     std::fs::write(dir.join("main.mind"), program("ends", true)).expect("write source");
     let mut mindc = Command::new(require_mindc());
@@ -164,10 +166,11 @@ mod data {
         }
     }
 
-    /// SHA-256 of the 1,026 rows, cut from the arms of the text with a `match` in place of each
-    /// table: the cosine rows stand behind the sine rows, backwards. A low bit of a tail changes no result of the other tests, so the rows are compared too.
-    const ROWS_OF_THE_MATCH_TEXT: &str =
-        "dfda8a677d0c05b1e6a1adf7e7fb431738343d7ef94d1c3fc9fcdac04853182c";
+    /// SHA-256 of the 187 rows: the sine of n pi/128 and the angles of the knots n / 16, each as a
+    /// head and a tail, and the limbs of pi/2, compared with whole numbers of 1,400 bits when they
+    /// were written. A low bit of a tail changes no result of the other tests, so the rows are
+    /// compared too.
+    const ROWS: &str = "74b0d39c13bfde3a3e2a290a426114f128f8bb19ee0345e73c1a719c78a247d5";
 
     fn digest(bytes: &[u8]) -> String {
         use sha2::Digest as _;
@@ -175,17 +178,24 @@ mod data {
         digest.iter().map(|b| format!("{b:02x}")).collect()
     }
 
-    /// The bytes of each `const NAME: [f64; N]` of the module.
+    /// The bytes of each `const NAME: [f64; N]` and `[i64; N]` of the family.
     fn tables() -> Vec<(String, Vec<u8>)> {
         let std = support::repo().join("std");
-        let text = ["detmath_sine.mind", "detmath_arc.mind"]
-            .map(|name| std::fs::read_to_string(std.join(name)).unwrap())
-            .concat();
+        let text = [
+            "detmath_sine.mind",
+            "detmath_arc.mind",
+            "detmath_circle.mind",
+        ]
+        .map(|name| std::fs::read_to_string(std.join(name)).unwrap())
+        .concat();
         let rows = |line: &str| {
-            let (name, rest) = line.strip_prefix("const ")?.split_once(": [f64; ")?;
+            let (name, rest) = line.strip_prefix("const ")?.split_once(": [")?;
             let list = rest.split_once("= [")?.1.trim_end_matches(']');
-            let bytes = list.split(", ").map(|n| n.parse::<f64>().expect(n));
-            Some((name.into(), bytes.flat_map(f64::to_le_bytes).collect()))
+            let word = |n: &str| match rest.starts_with("f64") {
+                true => n.parse::<f64>().expect(n).to_le_bytes(),
+                false => n.parse::<i64>().expect(n).to_le_bytes(),
+            };
+            Some((name.into(), list.split(", ").flat_map(word).collect()))
         };
         text.lines().filter_map(rows).collect()
     }
@@ -213,12 +223,12 @@ mod data {
     fn a_table_is_data_of_the_programs_that_read_it() {
         let tables = tables();
         let bytes: usize = tables.iter().map(|(_, bytes)| bytes.len()).sum();
-        assert_eq!((tables.len(), bytes), (14, 1026 * 8));
+        assert_eq!((tables.len(), bytes), (5, 187 * 8));
         let rows: Vec<u8> = tables.iter().flat_map(|(_, bytes)| bytes.clone()).collect();
-        assert_eq!(digest(&rows), ROWS_OF_THE_MATCH_TEXT);
+        assert_eq!(digest(&rows), ROWS);
         for (call, prefixes) in [
-            ("sin(x)", &["DM_SINE"][..]),
-            ("atan2(x, x)", &["DM_ATAN"]),
+            ("sin(x)", &["DM_SINE", "HALF_PI"][..]),
+            ("atan2(x, x)", &["DM_KNOT", "HALF_PI"]),
             ("floor(x)", &[]),
         ] {
             let source = format!(
