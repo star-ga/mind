@@ -34,14 +34,22 @@ pub(super) fn function(receiver: &Ty, method: &str) -> Option<String> {
 }
 
 /// `ty` of the signature of a function of this file with the type parameters `params`. One with the
-/// name of a struct or an enum of the file hides that type: it gets a name here that no type has, so
-/// that its place takes each value, as the place of any other type parameter.
+/// name of a type hides that type, of the file, of an import or of std: it gets a name here that no
+/// type has, so that its place takes each value, as the place of any other type parameter.
 pub(in super::super) fn in_signature(ty: &TypeAnn, params: &[String]) -> TypeAnn {
     let open = |name: &str| params.iter().any(|param| param == name);
-    let is_type = |name: &str| enum_variants_of(name).is_some() || struct_name_in_scope(name);
     let apart =
         |name: &str| (open(name) && is_type(name)).then(|| TypeAnn::Named(format!("<{name}>")));
     each_name(beside_params(ty, &open, &canonical), &apart)
+}
+
+/// Whether `name` alone is a text, or a struct or an enum that the file or the program has:
+/// `kind_of` reads a place of that name as one of them.
+fn is_type(name: &str) -> bool {
+    matches!(name, "string" | "String" | "bytes")
+        || enum_variants_of(name).is_some()
+        || struct_name_in_scope(name)
+        || crate::ir::with_global_enums(|global| global.structs.contains_key(name))
 }
 
 /// `ret` with the type parameters of `params` at the types of the arguments. A number without a
