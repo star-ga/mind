@@ -1,0 +1,43 @@
+// args: 0 1 2 5
+// Loops that come into another function with a call, two copies of one loop, and a loop whose condition calls: it stays as written.
+fn arg() -> i64 {
+    return (__mind_load_i8(__mind_argv(1)) & 255) - 48;
+}
+fn count(a: i64, b: i64) -> i64 {
+    let mut i = a;
+    let mut s = 0;
+    while i < b {
+        i = i + 1;
+        if i == 4 {
+            continue;
+        }
+        s = s + i;
+    }
+    return s;
+}
+fn low(x: i64, n: i64) -> i64 {
+    if x < n {
+        return 1;
+    }
+    return 0;
+}
+fn slow(n: i64) -> i64 {
+    let mut i = 0;
+    while low(i, n) == 1 {
+        let mut j = 0;
+        while j < i {
+            j = j + 2;
+            if j == 6 {
+                break;
+            }
+        }
+        i = i + 1 + (j == 4) as i64;
+    }
+    return i;
+}
+fn main() -> i64 {
+    let n = arg();
+    let x = count(0, n) * 1000 + count(n, n + 3);
+    print(x, " ", slow(n * 2), "\n");
+    return 0;
+}

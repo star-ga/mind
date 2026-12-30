@@ -307,7 +307,7 @@ def check_frame_block(wd) -> int:
 
 # The rules for loops: testdata/<folder>/*.mind -> the least count of programs. A program yes_* has another image without the rule of its folder, each other one the same, and refused_* has none. A first line `// args: ..` names the runs. The programs of LOOP_OTHER only have to give equal output: numbers in an address, an assert in
 # a callee, and a table that pays in a test build only.
-LOOP_FOLDERS, LOOP_OTHER = {"native_row_test": 53, "native_loop_fill": 42, "native_loop_keep": 48, "native_loop_ahead": 63, "native_masked_copy": 106}, ("yes_offset_", "yes_one_base", "call_assert", "no_light")
+LOOP_FOLDERS, LOOP_OTHER = {"native_row_test": 53, "native_loop_fill": 42, "native_loop_keep": 48, "native_loop_ahead": 63, "native_masked_copy": 106, "native_loop_turn": 11}, ("yes_offset_", "yes_one_base", "call_assert", "no_light")
 # The first bytes of a block that reads a table (nb_table_bytes.mind, nb_masked_copy_bytes.mind), and the programs that have it: no other one has.
 LOOP_BLOCKS = {"f20f2cc0f20f58c1418b0483": ("native_loop_ahead/yes_blocks_", "native_masked_copy/yes_beside_fill"), "56574983bb20010000007421660fefc0": ("native_masked_copy/yes_",)}
 
@@ -315,7 +315,7 @@ LOOP_BLOCKS = {"f20f2cc0f20f58c1418b0483": ("native_loop_ahead/yes_blocks_", "na
 def loop_run(who, mark: bytes, wd: pathlib.Path, f: pathlib.Path):  # -> the image of program f, what the compiler says about functions that a check refused, and status and output of each run, or "no image", or "time-out"
     text, first = seed_blob() + mark + f.read_bytes(), f.read_bytes().split(b"\n", 1)[0].decode()
     r = exec_run([str(who)], struct.pack("<qq", len(seed_blob()), len(text)) + text, capture_output=True, timeout=600)
-    said = sorted(set(re.findall(rb"opt\.(?:home\.image|level\.off|dropped (?:home|slot))[^\n]*", r.stderr)))
+    said = sorted(set(re.findall(rb"opt\.(?:home\.image|level\.off|dropped (?:home|slot|turn))[^\n]*", r.stderr)))
     image = r.stdout if r.returncode == 0 and r.stdout[:4] == b"\x7fELF" else b""
     p = wd / f"{pathlib.Path(who).stem}_{f.stem}_{len(mark)}.nat"
     p.write_bytes(image)
@@ -336,9 +336,9 @@ def loop_right(st, off, wd: pathlib.Path, f: pathlib.Path) -> bool:
 
 
 def proof_right(clean, st, blind, wd: pathlib.Path, f: pathlib.Path, fn: str) -> str:
-    """A fault in the final code: the proof alone gives fn back and that image is right. The answer is the other status or output that the fault gives without the proof (blind), or ""."""
+    """A fault in the final code: the proof alone gives fn back (fn `turn`: the check of the turned loop alone, each loop with the fault) and that image is right. The answer is the other status or output that the fault gives without the proof (blind), or ""."""
     want, (_, said, back), free = loop_run(clean, b"//\n", wd, f)[2], loop_run(st, _FULL, wd, f), loop_run(blind, _FULL, wd, f)[2]
-    alone = said == [f"opt.dropped home {fn}".encode()] and type(want) is type(free) is list and back == want
+    alone = {s.rsplit(b" ", fn == "turn")[0] for s in said} == {b"opt.dropped turn" if fn == "turn" else f"opt.dropped home {fn}".encode()} and type(want) is type(free) is list and back == want
     return "; ".join(f"status {b[0]} for {a[0]}" if a[0] != b[0] else "other output" for a, b in zip(want, free) if alone and a != b)
 
 
@@ -347,7 +347,7 @@ def check_loops(wd) -> int:
     fails, plants, made = 0, [[c.replace("\\n", "\n") for c in row] for row in rows_of("LOOPS")], {}
     faults, proofs = ({r[1] for r in plants} - {"all", "off", "blind", *w} for w in ((), ("1", "2")))
     for folder, who, old, new, _ in plants:
-        for name in {"all": ["on", *faults, *(f"{w} blind" for w in proofs), *(f"{d} off" for d in LOOP_FOLDERS)], "off": [f"{folder} off"], "blind": [f"{w} blind" for w in proofs]}.get(who, [who, f"{who} blind"] if who in proofs else [who]):
+        for name in {"all": ["on", *faults, *(f"{w} blind" for w in proofs), *(f"{d} off" for d in LOOP_FOLDERS)], "off": [f"{folder} off"], "blind": [f"{w} blind" for w in proofs if any(r[:2] == [folder, w] for r in plants)]}.get(who, [who, f"{who} blind"] if who in proofs else [who]):
             made.setdefault(name, []).append((old, new))
     with cf.ThreadPoolExecutor(3) as pool:
         made = {who: pool.submit(block_compiler, wd, f"loops {who}", *changes) for who, changes in made.items()}

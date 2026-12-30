@@ -7,7 +7,7 @@ number with two rows, a use without a row and a row without a use are red. A new
 - `kind`: the kind of a call that a part gives (`nb*_id`, `nb*_kind`). The next free one is 122.
 - `cell`: a word of the cell of a function (`nbwm_cell`), by its offset. The owner writes it. The next free one is +200.
 - `home`: a word of the context of the HOME lowering (`hm_new_ctx`), which stands in word +96 of the cell.
-- `plan`: a word of the record of the register homes (`nbh_new`), which stands in word +88 of the HOME context. The next free one is +296.
+- `plan`: a word of the record of the register homes (`nbh_new`), which stands in word +88 of the HOME context. The next free one is +320.
 - `flag`: a bit of the flags word of a compile (`uses_argv`). None is free.
 - `pass`: a bit of `nbo_pass_mask`. This mask is no flags word: bit 3 there is the level, 8 here is the loop fill rule.
 - `literal`: child word 0 of an array literal.
@@ -110,6 +110,8 @@ number with two rows, a use without a row and a row without a use are red. A new
 | plan | 280 | nb_opt_addr.mind | the address of each value that is one, in parts |
 | plan | 288 | nb_opt_cast.mind | the conversion whose remainder is one operation with it |
 | plan | 296 | nb_opt_home_plan.mind | the operations that can take rdx for an index |
+| plan | 304 | nb_opt_turn_check.mind | what the check of the turned loops notes in the record run |
+| plan | 312 | nb_opt_turn_check.mind | the loops that stay as written after a refusal |
 | flag | 0 | main.mind | argv is read |
 | flag | 1-2 | nb_part_dispatch.mind | start guards: ymm, rdtscp |
 | flag | 3 | nb_opt_level.mind | the level full |

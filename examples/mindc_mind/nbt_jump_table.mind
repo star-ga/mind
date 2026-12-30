@@ -88,3 +88,33 @@ pub fn nbjt_set(jmps: i64, which: i64, target: i64) -> i64 {
     __mind_store_i64(jmps + (which * 2 + 1) * 8, target);
     0
 }
+
+// Index of the jump record just written, or -1 when the table was full.
+pub fn hm_last_jmp(jcell: i64, n_before: i64) -> i64 {
+    let n: i64 = __mind_load_i64(jcell);
+    if n > n_before {
+        return n - 1;
+    }
+    0 - 1
+}
+pub fn hm_set(jmps: i64, which: i64, target: i64) -> i64 {
+    if which < 0 {
+        return 0;
+    }
+    nbjt_set(jmps, which, target)
+}
+
+// Patch a single rel32 at absolute code offset `abs_off` to value `rel`.
+// Writes 4 little-endian bytes (two's-complement) directly into the code buffer.
+pub fn nb_patch_rel32(code_addr: i64, abs_off: i64, rel: i64) -> i64 {
+    let u: i64 = if rel < 0 {
+        rel + 4294967296
+    } else {
+        rel
+    };
+    __mind_store_i8(code_addr + abs_off + 0, u & 255);
+    __mind_store_i8(code_addr + abs_off + 1, (u / 256) & 255);
+    __mind_store_i8(code_addr + abs_off + 2, (u / 65536) & 255);
+    __mind_store_i8(code_addr + abs_off + 3, (u / 16777216) & 255);
+    0
+}

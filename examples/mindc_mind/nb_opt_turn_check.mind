@@ -1,0 +1,366 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// The check of the turned loop. The step (nb_opt_turn.mind) works in the record run and in the
+// final run, so the proof of the register homes, which compares these two, can not see a fault of
+// it. This check reads the finished code of the record run, with the jumps in it, and has no code
+// of the step.
+//
+// THE LOOP AS WRITTEN is noted before the step decides: the condition with its jumps (nbtq_loop).
+// What falls out at its end goes into the body, each jump that is still open leaves the loop. Each
+// `break` and `continue` notes itself and its loop (nbtq_exit). Then these are asked:
+//
+// 1. BOTH COPIES of the condition, [h, t) in front of the body and [x, e) behind it, are the
+//    condition as written (nb_opt_turn_same.mind). ENTER is t and LEAVE is e for both. A name is read
+//    in its own slot, where the entry or the body has written it, and never in a copy of it.
+// 2. THE WAYS. No jump comes into a loop but to its begin. In the body of a turned loop a jump goes
+//    on, to x at most: none goes to the body in place of the condition. A `break` goes to e of its own
+//    loop, a `continue` to x, in a loop as written to h. No other jump leaves a loop.
+// 3. THE TEMPORARIES of a copy are touched in this copy alone.
+//
+// So the condition runs one time more than the body, at the places where it runs in the loop as
+// written, with all that it calls, stores or stops. On a no, or with an instruction that the reader
+// does not know, the loop stands as written in the next record run, `opt.dropped turn PLACE` names
+// it, and that run is asked again.
+//
+// NOT ASKED HERE: whether a temporary of a condition is written before it is read (no expression
+// reads one that it did not write), and the form of the final run (nb_opt_home_same.mind).
+//
+// Words of the cell of the homes: +304 the notes: +0 the loops, the last one first, +8 the open one,
+// +16 the exits. +312 the refused loops: (next, node).
+// A loop: +0 next, +8 the loop around it, +16 node, +24 h, +32 t, +40 x, +48 e, +56 the condition as
+// written, +64 its first temporary, +72 behind the last, +80 the first one of the second copy, +88 1
+// when it is turned. An exit: +0 next, +8 its place, +16 1 `break`, 2 `continue`.
+// PART RULE: intrinsics and other parts only.
+
+import std.string;
+import nb_ast;
+import nb_cond_jump;
+import nb_opt_drop;
+import nb_opt_home;
+import nb_opt_home_code;
+import nb_opt_home_facts;
+import nb_opt_note;
+import nb_opt_turn_same;
+import nbt_jump_table;
+
+// ---- the notes ----
+// The cell of the homes in a record run, else 0.
+pub fn nbtq_cell(hc: i64) -> i64 {
+    let hp: i64 = nbh_of(hc);
+    if hp == 0 {
+        return 0;
+    }
+    if __mind_load_i64(hp) != 1 {
+        return 0;
+    }
+    if __mind_load_i64(hp + 304) == 0 {
+        __mind_store_i64(hp + 304, nbh_fill(__mind_alloc(24), 3, 0))
+    }
+    hp
+}
+// Loop `node`, whose condition stands in `code` from h to the end. Its jumps are the records [j0, j1),
+// its temporaries [id0, id1). The answer is the loop for nbtq_done.
+pub fn nbtq_loop(hc: i64, node: i64, h: i64, code: String, jmps: i64, j0: i64, j1: i64, id0: i64, id1: i64) -> i64 {
+    let hp: i64 = nbtq_cell(hc);
+    if hp == 0 {
+        return 0;
+    }
+    let all: i64 = __mind_load_i64(hp + 304);
+    let n: i64 = string_len(code) - h;
+    let l: i64 = nbh_fill(__mind_alloc(96), 12, 0);
+    let own: i64 = __mind_alloc(n + 8);
+    let _c: i64 = nbo_copy_bytes(own, string_addr(code) + h, n, 0);
+    let mut j: i64 = j0;
+    while j < j1 {
+        let site: i64 = __mind_load_i64(jmps + j * 16) - h;
+        let goal: i64 = nbcj_target(jmps, j);
+        let to: i64 = if goal < 0 {
+            n + 1
+        } else {
+            goal - h
+        };
+        let _p: i64 = nb_patch_rel32(own, site, to - site - 4);
+        j = j + 1;
+    }
+    __mind_store_i64(l, __mind_load_i64(all));
+    __mind_store_i64(l + 8, __mind_load_i64(all + 8));
+    __mind_store_i64(l + 16, node);
+    __mind_store_i64(l + 24, h);
+    __mind_store_i64(l + 32, h + n);
+    __mind_store_i64(l + 56, own);
+    __mind_store_i64(l + 64, id0);
+    __mind_store_i64(l + 72, id1);
+    __mind_store_i64(all, l);
+    __mind_store_i64(all + 8, l);
+    l
+}
+// Loop l is written: its body ends at x, where the temporaries begin at id2, and it ends at e.
+pub fn nbtq_done(hc: i64, l: i64, turned: i64, x: i64, id2: i64, e: i64) -> i64 {
+    if l == 0 {
+        return 0;
+    }
+    __mind_store_i64(l + 40, x);
+    __mind_store_i64(l + 48, e);
+    __mind_store_i64(l + 80, id2);
+    __mind_store_i64(l + 88, turned);
+    __mind_store_i64(__mind_load_i64(nbh_of(hc) + 304) + 8, __mind_load_i64(l + 8));
+    0
+}
+// The jump of 5 bytes that ends at `behind` is the one of a `break` (1) or a `continue` (2). The last note counts.
+pub fn nbtq_exit(hc: i64, behind: i64, kind: i64) -> i64 {
+    let hp: i64 = nbtq_cell(hc);
+    if hp == 0 {
+        return 0;
+    }
+    let all: i64 = __mind_load_i64(hp + 304);
+    let e: i64 = __mind_alloc(24);
+    __mind_store_i64(e, __mind_load_i64(all + 16));
+    __mind_store_i64(e + 8, behind - 5);
+    __mind_store_i64(e + 16, kind);
+    __mind_store_i64(all + 16, e);
+    0
+}
+// 0 when the check has refused loop `node`.
+pub fn nbtq_may(hc: i64, node: i64) -> i64 {
+    let hp: i64 = nbh_of(hc);
+    if hp == 0 {
+        return 0;
+    }
+    let mut r: i64 = __mind_load_i64(hp + 312);
+    while r != 0 {
+        if __mind_load_i64(r + 8) == node {
+            return 0;
+        }
+        r = __mind_load_i64(r);
+    }
+    1
+}
+
+// ---- the questions ----
+// 1 when each turned loop of the record run is the loop as written. Else the cell is ready for the next one.
+pub fn nbtq_ok(hp: i64, code: String, values: i64) -> i64 {
+    if hp == 0 {
+        return 1;
+    }
+    let all: i64 = __mind_load_i64(hp + 304);
+    if (values < 0) as i64 + (all == 0) as i64 != 0 {
+        return 1;
+    }
+    let mut turned: i64 = 0;
+    let mut no: i64 = 0;
+    let mut l: i64 = __mind_load_i64(all);
+    while l != 0 {
+        if __mind_load_i64(l + 88) == 1 {
+            turned = turned + 1;
+            if nbtq_copies(l, string_addr(code)) == 0 {
+                no = no + nbtq_refuse(hp, l);
+            }
+        }
+        l = __mind_load_i64(l);
+    }
+    if turned == 0 {
+        return 1;
+    }
+    if no == 0 {
+        no = nbtq_ways(hp, all, string_addr(code), string_len(code), values);
+    }
+    if no == 0 {
+        return 1;
+    }
+    let _a: i64 = nbtq_again(hp);
+    0
+}
+// The cell as nbh_new makes it. The refused loops, its last word, stay.
+pub fn nbtq_again(hp: i64) -> i64 {
+    nbo_copy_bytes(hp, nbh_new(__mind_load_i64(hp + 8), __mind_load_i64(hp + 40)), 312, 0)
+}
+// 1 when both copies of the condition of l are the condition as written.
+pub fn nbtq_copies(l: i64, code: i64) -> i64 {
+    nbtq_copy(l, code, __mind_load_i64(l + 24), __mind_load_i64(l + 32), 0) * nbtq_copy(l, code, __mind_load_i64(l + 40), __mind_load_i64(l + 48), __mind_load_i64(l + 80) - __mind_load_i64(l + 64))
+}
+pub fn nbtq_copy(l: i64, code: i64, begin: i64, end: i64, far: i64) -> i64 {
+    let c: i64 = __mind_alloc(104);
+    __mind_store_i64(c, __mind_load_i64(l + 56));
+    __mind_store_i64(c + 8, __mind_load_i64(l + 32) - __mind_load_i64(l + 24));
+    __mind_store_i64(c + 16, code);
+    __mind_store_i64(c + 24, begin);
+    __mind_store_i64(c + 32, end);
+    __mind_store_i64(c + 40, __mind_load_i64(l + 32));
+    __mind_store_i64(c + 48, __mind_load_i64(l + 48));
+    __mind_store_i64(c + 56, __mind_load_i64(l + 64));
+    __mind_store_i64(c + 64, __mind_load_i64(l + 72));
+    __mind_store_i64(c + 72, far);
+    nbts_same(c)
+}
+
+// The number of loops that the ways or the temporaries of the function refuse. `at`: for each byte the loop that
+// begins there, or 1 and 2 for an exit. `in`: for each instruction the loop that holds it, 1 for none.
+pub fn nbtq_ways(hp: i64, all: i64, code: i64, n: i64, values: i64) -> i64 {
+    let at: i64 = nbh_fill(__mind_alloc(n * 8 + 8), n + 1, 0);
+    let in_: i64 = nbh_fill(__mind_alloc(n * 8 + 8), n + 1, 0);
+    let own: i64 = nbh_fill(__mind_alloc(values * 8 + 8), values + 1, 0);
+    let gone: i64 = __mind_alloc(n * 8 + 16);
+    let ic: i64 = nbhd_cell();
+    let _m: i64 = nbtq_marks(all, at, own, values);
+    let mut now: i64 = 1;
+    let mut jumps: i64 = 0;
+    let mut p: i64 = 0;
+    while p < n {
+        now = nbtq_now(now, at, p);
+        __mind_store_i64(in_ + p * 8, now);
+        let len: i64 = nbts_step(code, n, p, ic);
+        if len == 0 {
+            return nbtq_blame(hp, all, now, 1);
+        }
+        let slot: i64 = __mind_load_i64(ic + 16);
+        if slot != 0 {
+            let whose: i64 = __mind_load_i64(own + nbh_id_of(slot) * 8);
+            if nbtq_inside(whose, p) == 0 {
+                return nbtq_blame(hp, all, whose & (0 - 2), 1);
+            }
+        }
+        let flow: i64 = __mind_load_i64(ic + 32);
+        if (flow == nbhd_jcc()) as i64 + (flow == nbhd_jmp()) as i64 != 0 {
+            __mind_store_i64(gone + jumps * 16, p);
+            __mind_store_i64(gone + jumps * 16 + 8, __mind_load_i64(ic + 40));
+            jumps = jumps + 1;
+        }
+        p = p + len;
+    }
+    let mut j: i64 = 0;
+    while j < jumps {
+        let from: i64 = __mind_load_i64(gone + j * 16);
+        let to: i64 = __mind_load_i64(gone + j * 16 + 8);
+        if nbtq_way(at, in_, n, from, to) == 0 {
+            return nbtq_blame(hp, all, __mind_load_i64(in_ + from * 8), nbtq_held(at, in_, n, to));
+        }
+        j = j + 1;
+    }
+    0
+}
+pub fn nbtq_marks(all: i64, at: i64, own: i64, values: i64) -> i64 {
+    // The last note of a place stands first in the list.
+    let mut e: i64 = __mind_load_i64(all + 16);
+    while e != 0 {
+        let to: i64 = at + __mind_load_i64(e + 8) * 8;
+        if __mind_load_i64(to) == 0 {
+            __mind_store_i64(to, __mind_load_i64(e + 16))
+        }
+        e = __mind_load_i64(e);
+    }
+    let mut l: i64 = __mind_load_i64(all);
+    while l != 0 {
+        __mind_store_i64(at + __mind_load_i64(l + 24) * 8, l);
+        let far: i64 = __mind_load_i64(l + 80) - __mind_load_i64(l + 64);
+        let mut i: i64 = __mind_load_i64(l + 64);
+        while (i < __mind_load_i64(l + 72)) as i64 * (i + far < values) as i64 * __mind_load_i64(l + 88) == 1 {
+            __mind_store_i64(own + i * 8, l);
+            __mind_store_i64(own + (i + far) * 8, l + 1);
+            i = i + 1;
+        }
+        l = __mind_load_i64(l);
+    }
+    0
+}
+// The loop that holds place p, when `now` holds the instruction before it. A loop holds [h, e).
+pub fn nbtq_now(now: i64, at: i64, p: i64) -> i64 {
+    let mut l: i64 = now;
+    while l > 1 {
+        if __mind_load_i64(l + 48) > p {
+            let new: i64 = __mind_load_i64(at + p * 8);
+            if new > 2 {
+                return new;
+            }
+            return l;
+        }
+        l = nbtq_around(l);
+    }
+    if __mind_load_i64(at + p * 8) > 2 {
+        return __mind_load_i64(at + p * 8);
+    }
+    1
+}
+pub fn nbtq_around(l: i64) -> i64 {
+    let a: i64 = __mind_load_i64(l + 8);
+    a + (a == 0) as i64
+}
+// 1 when place p stands in the copy that a temporary belongs to: a loop for its first copy, + 1 for its second.
+pub fn nbtq_inside(whose: i64, p: i64) -> i64 {
+    if whose == 0 {
+        return 1;
+    }
+    let l: i64 = whose & (0 - 2);
+    let k: i64 = 24 + 16 * (whose & 1);
+    (p >= __mind_load_i64(l + k)) as i64 * (p < __mind_load_i64(l + k + 8)) as i64
+}
+// The loop that a jump to `to` comes into: the begin of a loop is a place of the loop around it. 0: no
+// instruction begins there.
+pub fn nbtq_held(at: i64, in_: i64, n: i64, to: i64) -> i64 {
+    if (to < 0) as i64 + (to >= n) as i64 != 0 {
+        return 0;
+    }
+    if __mind_load_i64(at + to * 8) > 2 {
+        return nbtq_around(__mind_load_i64(at + to * 8));
+    }
+    __mind_load_i64(in_ + to * 8)
+}
+// 1 when the jump from place p may go to q.
+pub fn nbtq_way(at: i64, in_: i64, n: i64, p: i64, q: i64) -> i64 {
+    let l: i64 = __mind_load_i64(in_ + p * 8);
+    let same: i64 = (nbtq_held(at, in_, n, q) == l) as i64;
+    if l == 1 {
+        return same;
+    }
+    let h: i64 = __mind_load_i64(l + 24);
+    let x: i64 = __mind_load_i64(l + 40);
+    let e: i64 = __mind_load_i64(l + 48);
+    let turned: i64 = __mind_load_i64(l + 88);
+    let kind: i64 = __mind_load_i64(at + p * 8);
+    if kind == 1 {
+        return q == e;
+    }
+    if kind == 2 {
+        return q == h + turned * (x - h);
+    }
+    if (p < __mind_load_i64(l + 32)) as i64 + (p >= x) as i64 != 0 {
+        // The condition: of a turned loop it is read already.
+        return turned | same | (q == e) as i64 | (q == h) as i64;
+    }
+    // Back in the body goes a loop inside of one operation alone (the digits of a print), never to the begin of the body.
+    same * ((q > p) as i64 | (q > __mind_load_i64(l + 32)) as i64) * (q <= x) as i64
+}
+
+// ---- the refusal ----
+// Loop l stands as written in the next run. The answer is 1.
+pub fn nbtq_refuse(hp: i64, l: i64) -> i64 {
+    let r: i64 = __mind_alloc(16);
+    __mind_store_i64(r, __mind_load_i64(hp + 312));
+    __mind_store_i64(r + 8, __mind_load_i64(l + 16));
+    __mind_store_i64(hp + 312, r);
+    let _t: i64 = nbdr_tell(nbdr_turn(), ast_span_lo(__mind_load_i64(l + 16)));
+    1
+}
+// The innermost turned loop around loop a or around loop b is refused, or all of them when none is.
+pub fn nbtq_blame(hp: i64, all: i64, a: i64, b: i64) -> i64 {
+    let mut l: i64 = a;
+    while l > 1 {
+        if __mind_load_i64(l + 88) == 1 {
+            return nbtq_refuse(hp, l);
+        }
+        l = nbtq_around(l);
+    }
+    if b > 1 {
+        return nbtq_blame(hp, all, b, 1);
+    }
+    let mut no: i64 = 0;
+    l = __mind_load_i64(all);
+    while l != 0 {
+        if __mind_load_i64(l + 88) == 1 {
+            no = no + nbtq_refuse(hp, l);
+        }
+        l = __mind_load_i64(l);
+    }
+    no
+}

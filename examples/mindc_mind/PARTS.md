@@ -485,6 +485,16 @@ and again behind it, so a round has one jump. Only a small condition without a c
 The log has an entry for the place of the jump back (`nbh_k_again`), and the two checks of the
 register homes read it from word +256 of the cell.
 
+`nb_opt_turn_check.mind` reads each turned loop again in the record run, against the loop as written. It takes a copy of the
+bytes of the condition before the step decides, and shares no code with the step. Both copies of the condition, the one in
+front of the body and the one behind it, must go the ways of that copy for each result of each compare
+(`nb_opt_turn_same.mind`): the same instructions and the same slots, but for the numbers of the slots that hold a value inside
+of the condition. Then the ways: no jump into the loop but to its begin, each `break` to the end of its own loop, each
+`continue` to the condition, and the value that the second copy reads is the one behind the body. When a loop is not equal, or
+has a form that the check does not know, the compiler says `opt.dropped turn PLACE` and makes the function again with that
+loop as written. The check does not see: a condition that is wrong in the loop as written too, and a slot of the condition
+that is read before it is written. The final code is compared with the record run by the check of the register homes.
+
 `nb_opt_addr.mind` puts the sums of an address into the load or the store: base + index * 1, 2,
 4 or 8 + a number. It works on the log and the bytes of the record run. `nb_opt_addr_mem.mind`
 writes the instruction, `nb_opt_addr_check.mind` calculates each address again from the bytes.
@@ -608,7 +618,7 @@ line every program builds to the same bytes as before the parts existed.
   number is 0 for all programs that we hold. Two refusals have no way back:
   `opt.home.image` (the final code is not proven; in a test compiler alone, else `opt.dropped home`) and `opt.inline.source`
   (a rewrite changed the declared body, so the form of the level Off is lost too).
-- `nb_opt_drop.mind`: the line `opt.dropped RULE PLACE` for a rule for loops (`rows`, `fill`, `keep`, `test`)
+- `nb_opt_drop.mind`: the line `opt.dropped RULE PLACE` for a rule for loops (`rows`, `fill`, `keep`, `test`, `turn`)
   whose second reading says no: the function keeps the text as written. And for the register homes: `home` when
   the proof refuses the final code, `slot` when it does not know an instruction of it: the function keeps its
   slots. PLACE is a byte offset in the source; behind `home` and `slot`
@@ -635,7 +645,7 @@ line every program builds to the same bytes as before the parts existed.
   the form of `nb_table_find.mind` and the factor passes a test; else the loop fills it. `nb_opt_cols_check_fill.mind`: the
   second reading of both ways.
 - The programs of the rules for loops stand in `testdata/native_row_test`, `native_loop_fill`,
-  `native_loop_keep` and `native_loop_ahead`.
+  `native_loop_keep`, `native_loop_ahead` and `native_loop_turn`.
   `check_loops` of `_native_rows.py` runs them, called by `self_host_native_shadow_scope_smoke.py`: equal output with and
   without the directive, and the image shows if the rule fired (`yes_*`, `no_*`). `testdata/LOOPS.tsv` has two planted
   faults for each folder. A new folder needs its least count in `LOOP_FOLDERS` and its rows in that file.

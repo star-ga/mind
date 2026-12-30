@@ -1,0 +1,38 @@
+// args: 0 1 2 5
+// The body keeps the value of before it in another name: the condition behind the body reads the new value.
+fn arg() -> i64 {
+    return (__mind_load_i8(__mind_argv(1)) & 255) - 48;
+}
+fn steps(n: i64) -> i64 {
+    let mut i = 0;
+    let mut old = 0;
+    let mut s = 0;
+    while i < n {
+        old = i;
+        i = i + 1;
+        if i == 100 {
+            break;
+        }
+        s = s * 3 + old + i;
+    }
+    return s * 10 + old;
+}
+fn half(x: f64) -> i64 {
+    let mut f = x;
+    let mut was = 0.0;
+    let mut k = 0;
+    while f > 1.0 {
+        was = f;
+        f = f / 2.0;
+        k = k + 1;
+        if was < 0.0 {
+            return 99;
+        }
+    }
+    return k * 100 + (was as i64);
+}
+fn main() -> i64 {
+    let n = arg();
+    print(steps(n), " ", steps(n * 2), " ", half((n * 10) as f64), "\n");
+    return 0;
+}

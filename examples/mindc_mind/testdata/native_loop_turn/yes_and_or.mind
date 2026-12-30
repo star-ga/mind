@@ -1,0 +1,28 @@
+// args: 0 1 2 5
+// Conditions of two tests: the copy behind the body has both of them, in the order of the source.
+fn arg() -> i64 {
+    return (__mind_load_i8(__mind_argv(1)) & 255) - 48;
+}
+fn a(n: i64, m: i64) -> i64 {
+    let mut i = 0;
+    let mut j = m;
+    while i < n && j > 0 {
+        i = i + 1;
+        j = j - 2;
+    }
+    return i * 100 + j;
+}
+fn b(n: i64, m: i64) -> i64 {
+    let mut i = 0;
+    let mut j = m;
+    while i < n || j > 0 {
+        i = i + 1;
+        j = j - 2;
+    }
+    return i * 100 + j;
+}
+fn main() -> i64 {
+    let n = arg();
+    print(a(n, 7), " ", a(n, 2), " ", b(n, 7), " ", b(n, 1), "\n");
+    return 0;
+}

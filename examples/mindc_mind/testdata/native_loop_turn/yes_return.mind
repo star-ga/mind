@@ -1,0 +1,39 @@
+// args: 0 1 2 5
+// A return out of a loop, an assert in the body, a loop as the last statement of a block and a loop behind a loop.
+fn arg() -> i64 {
+    return (__mind_load_i8(__mind_argv(1)) & 255) - 48;
+}
+fn find(n: i64, w: i64) -> i64 {
+    let mut i = 0;
+    while i < n {
+        if i * i >= w {
+            return i;
+        }
+        assert(i < 50);
+        i = i + 1;
+    }
+    while i > 2 {
+        i = i - 2;
+    }
+    return 0 - i;
+}
+fn part(n: i64) -> i64 {
+    let mut s = 0;
+    for a in 0..n {
+        if a % 2 == 1 {
+            let mut k = a;
+            while k > 0 {
+                s = s + k;
+                k = k - 1;
+            }
+        } else {
+            s = s + 1000;
+        }
+    }
+    return s;
+}
+fn main() -> i64 {
+    let n = arg();
+    print(find(n, 9), " ", find(n * 5, 9), " ", part(n), " ", part(n + 3), "\n");
+    return 0;
+}

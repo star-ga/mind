@@ -44,6 +44,7 @@ import nb_open_end;
 import nb_cond_jump;
 import nb_opt_cond;
 import nb_opt_turn;
+import nb_opt_turn_check;
 import nb_opt_pack;
 import nb_opt_slots;
 import nb_fp_to_int;
@@ -37427,20 +37428,6 @@ pub fn hm_jmp(code: String, jmps: i64, jcell: i64, hc: i64, lcell: i64) -> Strin
     }
     nb_emit_jmp(code, jmps, jcell)
 }
-// Index of the jump record just written, or -1 when the table was full.
-pub fn hm_last_jmp(jcell: i64, n_before: i64) -> i64 {
-    let n: i64 = __mind_load_i64(jcell);
-    if n > n_before {
-        return n - 1;
-    }
-    0 - 1
-}
-pub fn hm_set(jmps: i64, which: i64, target: i64) -> i64 {
-    if which < 0 {
-        return 0;
-    }
-    nbjt_set(jmps, which, target)
-}
 
 // Bind NAME -> slot in the let-env, capacity-checked against hc+80.
 pub fn hm_bind(lets: i64, lcell: i64, hc: i64, lo: i64, hi: i64, slot: i64, desc: i64, width: i64) -> i64 {
@@ -37701,18 +37688,21 @@ pub fn hm_while(st: NbState, buf: i64, node: i64, params_addr: i64, n_params: i6
     let s_in: NbState = NbState { code: c_in, next_id: st.next_id, last_id: st.last_id, ncalls: st.ncalls };
     let sc: NbState = hm_cond(s_in, buf, nbco_plan(buf, ast_child0(node), nbh_of(hc)), 0, params_addr, n_params, calls, jmps, jcell, lets, lcell, hc);
     let je_which: i64 = hm_last_jmp(jcell, nj0);
+    let asked: i64 = nbtq_loop(hc, node, header, sc.code, jmps, nj0, __mind_load_i64(jcell), st.next_id, sc.next_id);
     let save_depth: i64 = __mind_load_i64(hc + 48);
     let brk_mark: i64 = __mind_load_i64(hc + 32);
     __mind_store_i64(hc + 48, save_depth + 1);
-    let turns: i64 = nbct_turns(hc, buf, node);
+    let turns: i64 = nbct_turns(hc, buf, node) * nbtq_may(hc, node);
     let top: i64 = nbct_top(hc, turns, header, sc.code);
     let s_b: NbState = hm_block(sc, buf, ast_child0(body), ast_aux(body), params_addr, n_params, calls, is_entry, jmps, jcell, lets, lcell, srt, hc);
     let _nx: i64 = nbct_next(__mind_load_i64(hc + 24), brk_mark, __mind_load_i64(hc + 32), jmps, nbct_pick(turns, string_len(s_b.code), header));
     let nj1: i64 = __mind_load_i64(jcell);
+    let x_at: i64 = string_len(s_b.code);
     let s_k: NbState = hm_back(s_b, turns, buf, node, params_addr, n_params, calls, jmps, jcell, lets, lcell, hc);
     let back_which: i64 = hm_last_jmp(jcell, nj1);
     let _pb: i64 = hm_set(jmps, back_which, top);
     let exit_at: i64 = string_len(s_k.code);
+    let _dn: i64 = nbtq_done(hc, asked, turns, x_at, s_b.next_id, exit_at);
     let _px: i64 = hm_set(jmps, je_which, exit_at);
     let _pk: i64 = hm_patch_breaks(hc, jmps, brk_mark, __mind_load_i64(hc + 32), exit_at);
     __mind_store_i64(hc + 32, brk_mark);
@@ -37762,13 +37752,14 @@ pub fn hm_break(st: NbState, jmps: i64, jcell: i64, lcell: i64, hc: i64) -> NbSt
     let which: i64 = hm_last_jmp(jcell, nj0);
     __mind_store_i64(__mind_load_i64(hc + 24) + nb * 8, which);
     __mind_store_i64(hc + 32, nb + 1);
+    let _nx: i64 = nbtq_exit(hc, string_len(c1), 1);
     NbState { code: c1, next_id: st.next_id, last_id: st.last_id, ncalls: st.ncalls }
 }
 
 // continue: jmp back to the innermost loop's header.
 pub fn hm_continue(st: NbState, jmps: i64, jcell: i64, lcell: i64, hc: i64) -> NbState {
     let s: NbState = hm_break(st, jmps, jcell, lcell, hc);
-    let _w: i64 = nbct_wait(__mind_load_i64(hc + 24), __mind_load_i64(hc + 32));
+    let _w: i64 = nbct_wait(__mind_load_i64(hc + 24), __mind_load_i64(hc + 32)) + nbtq_exit(hc, string_len(s.code), 2);
     s
 }
 
@@ -37834,7 +37825,7 @@ pub fn nb_lower_fn_home(buf: i64, node: i64, is_entry: i64, calls: i64, ncalls0:
 pub fn nb_lower_fn_home_ctx(buf: i64, node: i64, is_entry: i64, calls: i64, ncalls0: i64, srt: i64, frt: i64, uses_argv: i64, ordered: i64, n_fns: i64, rod: i64, ctx: i64, only: i64) -> NbState {
     let hp: i64 = nbh_start(nbr_full(uses_argv) * nbo_homes() * (nbo_pass_mask() & 2), ast_aux(node) / 2, __mind_load_i64(hm_fn_counts(buf, node) + 16) + nbj_room(nbi_fn_body(buf, node, uses_argv, ordered, n_fns), uses_argv));
     let rod0: i64 = nbh_mark_rod(rod);
-    let rec: NbState = nb_lower_fn_home_run(buf, node, is_entry, calls, ncalls0, srt, frt, uses_argv, ordered, n_fns, rod, ctx, hp);
+    let rec: NbState = nb_lower_fn_home_rec(buf, node, is_entry, calls, ncalls0, srt, frt, uses_argv, ordered, n_fns, rod, ctx, hp);
     if hp * (rec.next_id + 1) == 0 {
         return rec;
     }
@@ -37866,6 +37857,17 @@ pub fn nb_lower_fn_home_ctx(buf: i64, node: i64, is_entry: i64, calls: i64, ncal
     let _d: i64 = nbh_report(plan);
     __mind_store_i64(node + 56, nbbk_home_tag(plan));
     nb_poison_state(ncalls0)
+}
+
+// The record run. A turned loop that its check refuses (nb_opt_turn_check.mind) stands as written in the next one.
+pub fn nb_lower_fn_home_rec(buf: i64, node: i64, is_entry: i64, calls: i64, ncalls0: i64, srt: i64, frt: i64, uses_argv: i64, ordered: i64, n_fns: i64, rod: i64, ctx: i64, hp: i64) -> NbState {
+    let rod0: i64 = nbh_mark_rod(rod);
+    let rec: NbState = nb_lower_fn_home_run(buf, node, is_entry, calls, ncalls0, srt, frt, uses_argv, ordered, n_fns, rod, ctx, hp);
+    if nbtq_ok(hp, rec.code, rec.next_id) == 1 {
+        return rec;
+    }
+    let _b: i64 = nbh_back_rod(rod, rod0) + nb_fc_rollback(ctx);
+    nb_lower_fn_home_rec(buf, node, is_entry, calls, ncalls0, srt, frt, uses_argv, ordered, n_fns, rod, ctx, hp)
 }
 
 pub fn nb_lower_fn_home_run(buf: i64, node: i64, is_entry: i64, calls: i64, ncalls0: i64, srt: i64, frt: i64, uses_argv: i64, ordered: i64, n_fns: i64, rod: i64, ctx: i64, hp: i64) -> NbState {
@@ -39467,21 +39469,6 @@ pub fn nb_call_resolves(calls: i64, c: i64, fn_names: i64, n_fns: i64, buf: i64)
         }
     }
     1
-}
-
-// Patch a single rel32 at absolute code offset `abs_off` to value `rel`.
-// Writes 4 little-endian bytes (two's-complement) directly into the code buffer.
-pub fn nb_patch_rel32(code_addr: i64, abs_off: i64, rel: i64) -> i64 {
-    let u: i64 = if rel < 0 {
-        rel + 4294967296
-    } else {
-        rel
-    };
-    __mind_store_i8(code_addr + abs_off + 0, u & 255);
-    __mind_store_i8(code_addr + abs_off + 1, (u / 256) & 255);
-    __mind_store_i8(code_addr + abs_off + 2, (u / 65536) & 255);
-    __mind_store_i8(code_addr + abs_off + 3, (u / 16777216) & 255);
-    0
 }
 
 // ---- selftest export: full IR -> x86-64 -> ELF for the scalar slice ----

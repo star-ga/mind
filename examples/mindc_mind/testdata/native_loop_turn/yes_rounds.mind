@@ -1,0 +1,34 @@
+// args: 0 1 2 5
+// Zero rounds, one and more: the condition runs one time more than the body, and the value of i is the one behind the body.
+fn arg() -> i64 {
+    return (__mind_load_i8(__mind_argv(1)) & 255) - 48;
+}
+fn sum(n: i64) -> i64 {
+    let mut i = 0;
+    let mut s = 100;
+    while i < n {
+        if s > 100000 {
+            return s;
+        }
+        s = s + i * i;
+        i = i + 1;
+    }
+    return s * 10 + i;
+}
+fn down(n: i64) -> i64 {
+    let mut s = 7;
+    let mut k = n;
+    while k != 0 {
+        k = k - 1;
+        if s > 100000 {
+            break;
+        }
+        s = s * 3 + k;
+    }
+    return s;
+}
+fn main() -> i64 {
+    let n = arg();
+    print(sum(n), " ", down(n), " ", sum(n * 9), "\n");
+    return 0;
+}

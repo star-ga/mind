@@ -1,0 +1,54 @@
+// args: 0 1 2 5
+// Conditions of more than one test, of a read of memory, of a division and of a cast.
+fn arg() -> i64 {
+    return (__mind_load_i8(__mind_argv(1)) & 255) - 48;
+}
+fn and_or(n: i64, m: i64) -> i64 {
+    let mut i = 0;
+    let mut j = m;
+    let mut k = 0;
+    while (i < n && j > 1) || !(k > 2) {
+        i = i + 1;
+        j = j - 1;
+        k = k + 1;
+    }
+    return i * 100 + j * 10 + k;
+}
+fn read(p: i64) -> i64 {
+    let mut q = p;
+    let mut s = 0;
+    while __mind_load_i64(q) != 0 {
+        s = s * 7 + __mind_load_i64(q);
+        q = q + 8;
+    }
+    return s;
+}
+fn split(n: i64, d: i64) -> i64 {
+    let mut x = n * 100 + 3;
+    let mut k = 0;
+    while x / d > 2 {
+        x = x - d;
+        k = k + 1;
+    }
+    return k * 10 + x % d;
+}
+fn cast(n: i64) -> i64 {
+    let mut f = 0.75;
+    let mut k = 0;
+    while (f as i64) < n {
+        f = f * 1.5;
+        k = k + 1;
+    }
+    return k;
+}
+fn main() -> i64 {
+    let n = arg();
+    let p = __mind_alloc(80);
+    let mut i = 0;
+    while i < 10 {
+        __mind_store_i64(p + i * 8, (n - i) * (i < n) as i64);
+        i = i + 1;
+    }
+    print(and_or(n, 4), " ", and_or(n * 3, n), " ", read(p), " ", split(n, 7), " ", cast(n), "\n");
+    return 0;
+}

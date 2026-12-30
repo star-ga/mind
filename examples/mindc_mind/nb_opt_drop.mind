@@ -25,6 +25,9 @@ pub fn nbdr_keep() -> i64 {
 pub fn nbdr_test() -> i64 {
     1953719668
 }
+pub fn nbdr_turn() -> i64 {
+    1852994932
+}
 // The register homes of a function: `home` when the proof refuses the final code (`proof` 0), `slot` when
 // it does not know an instruction of it (2). The function keeps its slots.
 pub fn nbdr_home(proof: i64) -> i64 {

@@ -1,0 +1,42 @@
+// args: 0 1 2 5
+// A continue goes to the condition, never to the body in place of it, and a break behind the loop.
+fn arg() -> i64 {
+    return (__mind_load_i8(__mind_argv(1)) & 255) - 48;
+}
+fn odd(n: i64) -> i64 {
+    let mut i = 0;
+    let mut s = 0;
+    while i < n {
+        i = i + 1;
+        if i % 2 == 0 {
+            continue;
+        }
+        if s > 60 {
+            break;
+        }
+        s = s + i;
+    }
+    return s * 100 + i;
+}
+fn last(n: i64) -> i64 {
+    let mut i = 0;
+    let mut s = 0;
+    while i < n {
+        i = i + 1;
+        if i > 2 {
+            s = s + 10;
+            continue;
+        }
+        s = s + 1;
+        if i >= n {
+            continue;
+        }
+        s = s + 100;
+    }
+    return s * 100 + i;
+}
+fn main() -> i64 {
+    let n = arg();
+    print(odd(n), " ", odd(n * 8), " ", last(n), " ", last(n + 2), "\n");
+    return 0;
+}

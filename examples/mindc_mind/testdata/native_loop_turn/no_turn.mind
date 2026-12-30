@@ -1,0 +1,50 @@
+// args: 0 1 2 5
+// Loops that stay as written: a condition that stops or stores by a call, one of more than 12 nodes, and `while true`.
+fn arg() -> i64 {
+    return (__mind_load_i8(__mind_argv(1)) & 255) - 48;
+}
+fn next(p: i64, n: i64) -> i64 {
+    let k = __mind_load_i64(p) + 1;
+    __mind_store_i64(p, k);
+    if k > n {
+        return 0;
+    }
+    return next(p, 0) * 0 + 1;
+}
+fn calls(p: i64, n: i64) -> i64 {
+    __mind_store_i64(p, 0);
+    let mut s = 0;
+    while next(p, n) == 1 {
+        s = s + __mind_load_i64(p);
+        if s > 500 {
+            break;
+        }
+    }
+    return s * 100 + __mind_load_i64(p);
+}
+fn large(n: i64) -> i64 {
+    let mut i = 0;
+    while (i * 3 + n * 2 - i / 2) * 2 + (i ^ 1) * 5 < 200 + n * 7 - i {
+        i = i + 1;
+        if i == 77 {
+            break;
+        }
+    }
+    return i;
+}
+fn ever(n: i64) -> i64 {
+    let mut i = 0;
+    while true {
+        i = i + 2;
+        if i > n {
+            break;
+        }
+    }
+    return i;
+}
+fn main() -> i64 {
+    let n = arg();
+    let p = __mind_alloc(8);
+    print(calls(p, n * 2), " ", large(n), " ", ever(n), "\n");
+    return 0;
+}

@@ -1,0 +1,306 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Is a copy of a loop condition the condition as written? For the check of the turned loop
+// (nb_opt_turn_check.mind). Both codes are read side by side from their begins. A condition has two
+// ends: ENTER, the body, and LEAVE, the place behind the loop.
+//
+// Two instructions that are no jumps have to be equal, byte for byte. Only the slot of a temporary
+// has another number in the copy, always the same distance away. At a jump both codes go on for
+// each of the 32 states of the flags, over all jumps that stand there, and the two places that they
+// come to are the next pair. So `jge OUT` and `jl TOP` are one test, and a NaN, which sets the
+// parity flag, has to go the same way. Each place of the condition as written has one place in the
+// copy, so the reading ends.
+//
+// NO: a call, a system call, a return, a jump back that is no ENTER, and each instruction that the
+// second reader of the machine code (nb_opt_home_read.mind) does not know. A stop in both (ud2, or the
+// end of the process with the same status) is equal: the copy stops where the condition stops.
+//
+// THE CELL: +0 the code as written, +8 its length n: place n is its ENTER, n + 1 its LEAVE
+//   +16 the finished code, +24 begin and +32 end of the copy, +40 its ENTER, +48 its LEAVE
+//   +56 the first temporary as written, +64 behind the last, +72 the distance of the numbers
+//   +80 the place in the copy for each place as written, -1 not read yet    +88, +96 operands
+// PART RULE: intrinsics and other parts only.
+
+import nb_opt_home;
+import nb_opt_home_code;
+import nb_opt_home_code2;
+import nb_opt_home_read;
+
+pub fn nbts_word(c: i64, w: i64) -> i64 {
+    __mind_load_i64(c + w * 8)
+}
+// 1 when the copy of cell c is the condition as written.
+pub fn nbts_same(c: i64) -> i64 {
+    let places: i64 = nbts_word(c, 1) + 2;
+    __mind_store_i64(c + 80, nbh_fill(__mind_alloc(places * 8), places, 0 - 1));
+    __mind_store_i64(c + 88, nbhr_cell());
+    __mind_store_i64(c + 96, nbhr_cell());
+    nbts_from(c, 0, nbts_word(c, 3))
+}
+// The pair of places (w as written, a in the copy) and all behind it.
+pub fn nbts_from(c: i64, w0: i64, a0: i64) -> i64 {
+    let n: i64 = nbts_word(c, 1);
+    let mut w: i64 = w0;
+    let mut a: i64 = a0;
+    while w < n + 2 {
+        let at: i64 = nbts_word(c, 10) + w * 8;
+        if __mind_load_i64(at) >= 0 {
+            return __mind_load_i64(at) == a;
+        }
+        __mind_store_i64(at, a);
+        if w >= n {
+            return nbts_word(c, 5 + w - n) == a;
+        }
+        if (a < nbts_word(c, 3)) as i64 + (a >= nbts_word(c, 4)) as i64 != 0 {
+            return 0;
+        }
+        if nbts_leap(nbts_word(c, 0), w) + nbts_leap(nbts_word(c, 2), a) != 0 {
+            return nbts_ways(c, w, a);
+        }
+        let len: i64 = nbts_equal(c, w, a);
+        if len == 0 {
+            return 0;
+        }
+        // ud2, or the end of the process: nothing runs behind it.
+        if __mind_load_i64(nbts_word(c, 11)) == 3851 {
+            return 1;
+        }
+        w = w + len;
+        a = a + len;
+    }
+    0
+}
+
+// ---- jumps ----
+// The bytes of the jump at p, or 0 when no jump stands there.
+pub fn nbts_leap(code: i64, p: i64) -> i64 {
+    let b: i64 = nbhr_byte(code, p);
+    if b == 233 {
+        return 5;
+    }
+    if (b == 235) as i64 + ((b & 240) == 112) as i64 != 0 {
+        return 2;
+    }
+    if b == 15 {
+        return 6 * ((nbhr_byte(code, p + 1) & 240) == 128) as i64;
+    }
+    0
+}
+// 1 when the jump at p of `len` bytes is taken with the flags f: +1 carry, +2 parity, +4 zero, +8 sign,
+// +16 overflow. The lowest bit of its condition is the opposite.
+pub fn nbts_taken(code: i64, p: i64, len: i64, f: i64) -> i64 {
+    let b: i64 = nbhr_byte(code, p + (len == 6) as i64);
+    if (len == 5) as i64 + (b == 235) as i64 != 0 {
+        return 1;
+    }
+    let zero: i64 = (f >> 2) & 1;
+    let less: i64 = ((f >> 3) ^ (f >> 4)) & 1;
+    let k: i64 = (b >> 1) & 7;
+    let one: i64 = (k == 0) as i64 * (f >> 4) + (k == 1) as i64 * f + (k == 2) as i64 * zero + (k == 3) as i64 * (f | zero);
+    let two: i64 = (k == 4) as i64 * (f >> 3) + (k == 5) as i64 * (f >> 1) + (k == 6) as i64 * less + (k == 7) as i64 * (zero | less);
+    ((one + two) ^ b) & 1
+}
+// Where the code between lo and hi comes to from p with the flags f, over each jump that stands there.
+// -1 for a jump back that does not go to `enter`.
+pub fn nbts_follow(code: i64, lo: i64, hi: i64, enter: i64, p0: i64, f: i64) -> i64 {
+    let mut p: i64 = p0;
+    while (p >= lo) as i64 * (p < hi) as i64 == 1 {
+        let len: i64 = nbts_leap(code, p);
+        if len == 0 {
+            return p;
+        }
+        let mut q: i64 = p + len;
+        if nbts_taken(code, p, len, f) == 1 {
+            let k: i64 = 4 - 3 * (len == 2) as i64;
+            q = q + nbhr_int(code, q - k, k);
+        }
+        if q <= p {
+            if q != enter {
+                return 0 - 1;
+            }
+            return q;
+        }
+        p = q;
+    }
+    p
+}
+// At least one of the two places holds a jump.
+pub fn nbts_ways(c: i64, w: i64, a: i64) -> i64 {
+    let n: i64 = nbts_word(c, 1);
+    let mut f: i64 = 0;
+    while f < 32 {
+        let one: i64 = nbts_follow(nbts_word(c, 0), 0, n, n, w, f);
+        let two: i64 = nbts_follow(nbts_word(c, 2), nbts_word(c, 3), nbts_word(c, 4), nbts_word(c, 5), a, f);
+        if (one < 0) as i64 + (two < 0) as i64 != 0 {
+            return 0;
+        }
+        if nbts_from(c, one, two) == 0 {
+            return 0;
+        }
+        f = f + 1;
+    }
+    1
+}
+
+// ---- no jumps ----
+// The length of the instruction that stands at both places, or 0 when they differ.
+pub fn nbts_equal(c: i64, w: i64, a: i64) -> i64 {
+    let one: i64 = nbts_word(c, 0);
+    let two: i64 = nbts_word(c, 2);
+    let x: i64 = nbts_word(c, 11);
+    let y: i64 = nbts_word(c, 12);
+    // The end of the process with a status is one instruction, a stop as ud2 is.
+    if nbhd_exit(one, nbts_word(c, 1), w) * nbhd_exit(two, nbts_word(c, 4), a) == 1 {
+        __mind_store_i64(x, 3851);
+        return 12 * (nbhr_int(one, w + 1, 4) == nbhr_int(two, a + 1, 4)) as i64;
+    }
+    let len: i64 = nbhr_next(x, one, w) - w;
+    if (len <= 0) as i64 + (w + len > nbts_word(c, 1)) as i64 + (nbhr_next(y, two, a) - a != len) as i64 != 0 {
+        return 0;
+    }
+    let op: i64 = __mind_load_i64(x);
+    if (op == 232) as i64 + (op == 195) as i64 + (op == 3845) as i64 + nbhr_by_r11(x, one) != 0 {
+        return 0;
+    }
+    // The number of the slot stands in [from, from + far).
+    let far: i64 = nbts_slot(x, one);
+    let from: i64 = __mind_load_i64(x + 72) - w - far;
+    let mut i: i64 = 0;
+    while i < len {
+        if (i >= from) as i64 * (i < from + far) as i64 == 0 {
+            if nbhr_byte(one, w + i) != nbhr_byte(two, a + i) {
+                return 0;
+            }
+        }
+        i = i + 1;
+    }
+    if far == 0 {
+        return len;
+    }
+    let d: i64 = __mind_load_i64(x + 64);
+    let own: i64 = (d >= 0 - 8 * nbts_word(c, 8)) as i64 * (d < 0 - 8 * nbts_word(c, 7)) as i64;
+    if __mind_load_i64(y + 64) != d - 8 * own * nbts_word(c, 9) {
+        return 0;
+    }
+    len
+}
+// The bytes of the displacement of a frame slot, [rbp + number]; 0 for each other operand.
+pub fn nbts_slot(x: i64, code: i64) -> i64 {
+    if nbhr_plain(__mind_load_i64(x), __mind_load_i64(x + 16)) >= 0 {
+        return 0;
+    }
+    if (__mind_load_i64(x + 32) >= 0) as i64 + (__mind_load_i64(x + 40) != 5) as i64 + (__mind_load_i64(x + 48) >= 0) as i64 != 0 {
+        return 0;
+    }
+    let mode: i64 = nbhr_byte(code, __mind_load_i64(x + 80)) >> 6;
+    mode * mode
+}
+
+// ---- the instructions of a body ----
+// The length of the instruction at code[p], as nbhd_at, and also of those that a condition never has
+// and the reader of the register homes refuses: a VEX prefix, cpuid, a counter, a fence, a locked one,
+// a call through a table. None of them is a jump, and none may touch the frame. 0: not known.
+pub fn nbts_step(code: i64, n: i64, p: i64, ic: i64) -> i64 {
+    let len: i64 = nbhd_at(code, n, p, ic);
+    if len != 0 {
+        return len;
+    }
+    let _c: i64 = nbhd_clear(ic);
+    let end: i64 = nbts_more(code, p);
+    if end > n {
+        return 0;
+    }
+    (end - p) * (end != 0) as i64
+}
+// The end of such an instruction, or 0.
+pub fn nbts_more(code: i64, p: i64) -> i64 {
+    let b0: i64 = nbhr_byte(code, p);
+    let b1: i64 = nbhr_byte(code, p + 1);
+    if b0 == 197 {
+        return nbts_vex(code, p + 2, 1, ((b1 ^ 128) >> 7) * 4);
+    }
+    if b0 == 196 {
+        return nbts_vex(code, p + 3, b1 & 31, (b1 ^ 224) >> 5);
+    }
+    // The prefix 240 locks, 102 makes an operand short, 242 is the one of a scalar f64.
+    let q: i64 = p + ((b0 == 240) as i64 | (b0 == 102) as i64 | (b0 == 242) as i64);
+    let rex: i64 = nbhr_byte(code, q);
+    let has: i64 = (rex >> 4 == 4) as i64;
+    let op: i64 = nbhr_byte(code, q + has);
+    if op == 15 {
+        return nbts_two(code, q + has + 1, rex * has);
+    }
+    let kind: i64 = (nbhr_byte(code, q + has + 1) >> 3) & 7;
+    // test al, number
+    if op == 168 {
+        return q + has + 2;
+    }
+    // test of a byte with a number
+    if (op == 246) as i64 * (kind == 0) as i64 == 1 {
+        return nbts_plus(nbts_operand(code, q + has + 1, rex * has), 1);
+    }
+    // xchg, and a call through a table
+    if (op == 135) as i64 + (op == 255) as i64 * (kind == 2) as i64 == 1 {
+        return nbts_operand(code, q + has + 1, rex * has);
+    }
+    0
+}
+// Behind the byte 15: cpuid, rdtsc and rdpmc have no operand. xgetbv, the fences, cmpxchg, xadd have one.
+// 80 to 118 and 194 are operations of the xmm registers, with the lengths of VEX table 1.
+pub fn nbts_two(code: i64, q: i64, rex: i64) -> i64 {
+    let op: i64 = nbhr_byte(code, q);
+    if (op == 162) as i64 + (op == 49) as i64 + (op == 51) as i64 == 1 {
+        return q + 1;
+    }
+    if (op >= 80) as i64 * (op < 119) as i64 + (op == 194) as i64 == 1 {
+        return nbts_vex(code, q, 1, rex);
+    }
+    if (op == 1) as i64 + (op == 174) as i64 + (op == 176) as i64 + (op == 177) as i64 + (op == 192) as i64 + (op == 193) as i64 == 1 {
+        return nbts_operand(code, q + 1, rex);
+    }
+    0
+}
+// The end of a VEX instruction of opcode table `map` whose opcode stands at q.
+pub fn nbts_vex(code: i64, q: i64, map: i64, rex: i64) -> i64 {
+    if (map < 1) as i64 + (map > 3) as i64 != 0 {
+        return 0;
+    }
+    let op: i64 = nbhr_byte(code, q) + map * 256;
+    // vzeroupper has no operand.
+    if op == 375 {
+        return q + 1;
+    }
+    // Table 3, and in table 1 the shifts by a number, the compares and the shuffles, end with a number of one byte.
+    let shift: i64 = (op >= 368) as i64 * (op < 372) as i64;
+    let mix: i64 = (op >= 450) as i64 * (op < 455) as i64 * (op != 451) as i64;
+    nbts_plus(nbts_operand(code, q + 1, rex), (map == 3) as i64 + shift + mix)
+}
+pub fn nbts_plus(end: i64, k: i64) -> i64 {
+    if end == 0 {
+        return 0;
+    }
+    end + k
+}
+// The end of the operand whose first byte stands at q. 0: it names the frame, whose slots are 8 bytes.
+pub fn nbts_operand(code: i64, q: i64, rex: i64) -> i64 {
+    let m: i64 = nbhr_byte(code, q);
+    let mode: i64 = m >> 6;
+    if mode == 3 {
+        return q + 1;
+    }
+    let sib: i64 = ((m & 7) == 4) as i64;
+    let base: i64 = nbhr_byte(code, q + sib) & 7;
+    if base == 5 {
+        // Without a displacement of its own it is a place in the image or a number.
+        if mode == 0 {
+            return q + sib + 5;
+        }
+        if (rex & 1) == 0 {
+            return 0;
+        }
+    }
+    // A displacement of 1 byte or of 4.
+    q + sib + 1 + mode * mode
+}
