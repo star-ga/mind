@@ -192,7 +192,8 @@ fn m3c_other_names(t: i64) -> i64 {
     let world: i64 = m3c_world();
     m3c_add(t, world, "__mind_blas_get_use_avx2 __mind_blas_set_use_avx2 __mind_now_ns accept bind");
     m3c_add(t, world, "clock_gettime connect dlclose dlerror dlopen dlsym fork getaddrinfo getcwd getenv");
-    m3c_add(t, world, "getpid getrandom getsockname ioctl isatty listen lstat mmap read readdir recv recvfrom");
+    m3c_add(t, world, "getpid getrandom getsockname ioctl isatty listen lstat mind_fs_readdir mind_fs_stat");
+    m3c_add(t, world, "mind_fs_walk_identity mmap read readdir recv recvfrom");
     m3c_add(t, world, "sched_getaffinity sched_setaffinity socket stat syscall waitid waitpid");
     // Defined in runtime-support/ too.
     let pure: i64 = m3c_pure() | m3c_closed();
