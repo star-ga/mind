@@ -379,7 +379,19 @@ pub(super) fn compatible_source(target: &HandleKind, value: &Node, env: &Env) ->
         // slice can never reach this compatibility lane by erasing its type.
         || (matches!(target, HandleKind::Array(_))
             && !value_contains_borrow(value, env)
-            && matches!(value, Node::Lit(Literal::Ident(_), _) | Node::Call { .. }))
+            && matches!(value, Node::Lit(Literal::Ident(_), _) | Node::Call { .. })
+            && !gives_no_list(value))
+}
+
+/// Is `value` a call of a function inside a function whose written result is another one than a
+/// list? No earlier release took such a call as a list, so it is no raw handle.
+fn gives_no_list(value: &Node) -> bool {
+    let Node::Call { callee, span, .. } = value else {
+        return false;
+    };
+    let result = || call_signature(callee, *span).and_then(|(_, result)| result);
+    crate::parser::unit_variants::is_inner(callee)
+        && result().is_some_and(|ty| declared_kind(&ty).is_none())
 }
 
 /// [`compatible_source`] for an `if`, a `match`, a block or a region too: each way of it ends in
