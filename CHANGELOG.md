@@ -307,6 +307,7 @@ These forms build with a warning. They keep the value that they have in 0.10.8 w
 - The bounds of `http_get` and `http_post` of std.http are fixed: 32,768 bytes of headers, a body of 256 MiB, 120 seconds for each read or write. For a larger body or a slower server, use `tcp_connect`, `tcp_write` and `tcp_read` of std.net.
 - A function with the result type `map` or `set` that comes to its end without a value: a read of that result ends the program with signal 11, as in 0.10.8. The warning `no_value` names the end.
 - The number 0 at the place of a list, as the argument `f(0)` for a parameter of the type `array<i64>`, or with a later `push`: `mindc check` accepts it, and the program stops with a memory fault, as with 0.10.8.
+- A `print` of a value of the type `f64` is refused by a build, as in 0.10.8. Write `print(x as i64)`, or `print(string_from_f64(x))` of std.string_f64 in a build with `--backend mlir`.
 - A closure whose result type has no empty value needs a value at each end. Write `return <value>;` at each end of the closure.
 - The stop at an end without a value does not stand behind an expression of another type with a `;`, as `n + 3;` at the end of a function with a `Result`. The build has the warnings `no_value` and `value_change` there, and the run is as with 0.10.8. Write `return <value>;`.
 
