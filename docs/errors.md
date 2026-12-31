@@ -421,8 +421,9 @@ a `push`, and a list with the written type `Vec<A>`. It refuses `v.pop().a`, `m.
 a list on more ways than the check follows. The error is `E6009`, and for some reads of a `Vec<A>` the
 text `missing type information` without a code. `mindc check` does not see such a line. A name is read:
 `let e: A = v[i];` for an `array<A>`, `let e: A = vec_get(v, i) as A;` for a `Vec<A>`, `for e in v`
-for both, and `for k in m.keys() { let e: A = m.get(k); }` for a map. A list out of an enum, an `Option`
-or a map takes a name with its type first: `let w: Vec<A> = v;`.
+for both, and `for k in m.keys() { let e: A = m.get(k); }` for a map. A list out of an `Option` and a
+`Vec<A>` out of an enum take a name with their type before the loop, `let w: Vec<A> = v;`, and a list out
+of a map takes one before the read `w[i]`.
 It is `E2001` too where a line reads a field of one of two records of one name: a module writes the
 name of a record that two imported modules have, or that of your record without declaring one.
 `mindc test` reads a field by its name: it gives the right value, with the warning `narrowing`.

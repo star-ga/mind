@@ -1,5 +1,6 @@
 # A type in angle brackets with a line break or a comment inside: the type is the same as without one. The
 # comments hold the signs that a walk over the text counts: `<`, `>`, a comma, another type and an arrow.
+# A record of a list is read in the function that writes the list out, and at a name with its type.
 # One section is one program, read by tests/program_rows_run.rs.
 
 === list_none | both 9
@@ -212,11 +213,13 @@ struct E {
     x: i64,
 }
 fn give() -> array<E> {
-    let r: array<E> = [E { x: 3 }, E { x: 4 }];
+    let mut r: array<E> = [E { x: 3 }, E { x: 4 }];
+    r[0].x = r[1].x;
     return r;
 }
 fn take(v: array<E>) -> i64 {
-    return v[1].x;
+    let e: E = v[0];
+    return e.x;
 }
 fn main() -> i64 {
     print(take(give()));
@@ -229,13 +232,15 @@ struct E {
 }
 fn give() -> array<
 E> {
-    let r: array<
+    let mut r: array<
 E> = [E { x: 3 }, E { x: 4 }];
+    r[0].x = r[1].x;
     return r;
 }
 fn take(v: array<
 E>) -> i64 {
-    return v[1].x;
+    let e: E = v[0];
+    return e.x;
 }
 fn main() -> i64 {
     print(take(give()));
@@ -248,13 +253,15 @@ struct E {
 }
 fn give() -> array<E
 > {
-    let r: array<E
+    let mut r: array<E
 > = [E { x: 3 }, E { x: 4 }];
+    r[0].x = r[1].x;
     return r;
 }
 fn take(v: array<E
 >) -> i64 {
-    return v[1].x;
+    let e: E = v[0];
+    return e.x;
 }
 fn main() -> i64 {
     print(take(give()));
@@ -267,13 +274,15 @@ struct E {
 }
 fn give() -> array< // a > b
 E> {
-    let r: array< // a > b
+    let mut r: array< // a > b
 E> = [E { x: 3 }, E { x: 4 }];
+    r[0].x = r[1].x;
     return r;
 }
 fn take(v: array< // a > b
 E>) -> i64 {
-    return v[1].x;
+    let e: E = v[0];
+    return e.x;
 }
 fn main() -> i64 {
     print(take(give()));
@@ -286,13 +295,15 @@ struct E {
 }
 fn give() -> array<E // a > b
 > {
-    let r: array<E // a > b
+    let mut r: array<E // a > b
 > = [E { x: 3 }, E { x: 4 }];
+    r[0].x = r[1].x;
     return r;
 }
 fn take(v: array<E // a > b
 >) -> i64 {
-    return v[1].x;
+    let e: E = v[0];
+    return e.x;
 }
 fn main() -> i64 {
     print(take(give()));
@@ -305,13 +316,15 @@ struct E {
 }
 fn give() -> array< // a < b
 E> {
-    let r: array< // a < b
+    let mut r: array< // a < b
 E> = [E { x: 3 }, E { x: 4 }];
+    r[0].x = r[1].x;
     return r;
 }
 fn take(v: array< // a < b
 E>) -> i64 {
-    return v[1].x;
+    let e: E = v[0];
+    return e.x;
 }
 fn main() -> i64 {
     print(take(give()));
@@ -324,13 +337,15 @@ struct E {
 }
 fn give() -> array<E // a < b
 > {
-    let r: array<E // a < b
+    let mut r: array<E // a < b
 > = [E { x: 3 }, E { x: 4 }];
+    r[0].x = r[1].x;
     return r;
 }
 fn take(v: array<E // a < b
 >) -> i64 {
-    return v[1].x;
+    let e: E = v[0];
+    return e.x;
 }
 fn main() -> i64 {
     print(take(give()));
@@ -343,13 +358,15 @@ struct E {
 }
 fn give() -> array< // one, two
 E> {
-    let r: array< // one, two
+    let mut r: array< // one, two
 E> = [E { x: 3 }, E { x: 4 }];
+    r[0].x = r[1].x;
     return r;
 }
 fn take(v: array< // one, two
 E>) -> i64 {
-    return v[1].x;
+    let e: E = v[0];
+    return e.x;
 }
 fn main() -> i64 {
     print(take(give()));
@@ -362,13 +379,15 @@ struct E {
 }
 fn give() -> array<E // one, two
 > {
-    let r: array<E // one, two
+    let mut r: array<E // one, two
 > = [E { x: 3 }, E { x: 4 }];
+    r[0].x = r[1].x;
     return r;
 }
 fn take(v: array<E // one, two
 >) -> i64 {
-    return v[1].x;
+    let e: E = v[0];
+    return e.x;
 }
 fn main() -> i64 {
     print(take(give()));
@@ -381,13 +400,15 @@ struct E {
 }
 fn give() -> array< // f64
 E> {
-    let r: array< // f64
+    let mut r: array< // f64
 E> = [E { x: 3 }, E { x: 4 }];
+    r[0].x = r[1].x;
     return r;
 }
 fn take(v: array< // f64
 E>) -> i64 {
-    return v[1].x;
+    let e: E = v[0];
+    return e.x;
 }
 fn main() -> i64 {
     print(take(give()));
@@ -400,13 +421,15 @@ struct E {
 }
 fn give() -> array<E // f64
 > {
-    let r: array<E // f64
+    let mut r: array<E // f64
 > = [E { x: 3 }, E { x: 4 }];
+    r[0].x = r[1].x;
     return r;
 }
 fn take(v: array<E // f64
 >) -> i64 {
-    return v[1].x;
+    let e: E = v[0];
+    return e.x;
 }
 fn main() -> i64 {
     print(take(give()));
@@ -419,13 +442,15 @@ struct E {
 }
 fn give() -> array< // -> i64
 E> {
-    let r: array< // -> i64
+    let mut r: array< // -> i64
 E> = [E { x: 3 }, E { x: 4 }];
+    r[0].x = r[1].x;
     return r;
 }
 fn take(v: array< // -> i64
 E>) -> i64 {
-    return v[1].x;
+    let e: E = v[0];
+    return e.x;
 }
 fn main() -> i64 {
     print(take(give()));
@@ -438,13 +463,15 @@ struct E {
 }
 fn give() -> array<E // -> i64
 > {
-    let r: array<E // -> i64
+    let mut r: array<E // -> i64
 > = [E { x: 3 }, E { x: 4 }];
+    r[0].x = r[1].x;
     return r;
 }
 fn take(v: array<E // -> i64
 >) -> i64 {
-    return v[1].x;
+    let e: E = v[0];
+    return e.x;
 }
 fn main() -> i64 {
     print(take(give()));

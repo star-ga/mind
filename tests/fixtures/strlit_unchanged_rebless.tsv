@@ -18,6 +18,8 @@
 #   A program that stopped the 0105 compiler with a panic (the baseline is `err:101`) and that is a named error now has this class too.
 #   So has a program that the language forbids (its row of tests/lang_conformance/ROWS.tsv says `reject`) and that the 0105 compiler took.
 # unbuilt: the path is not in the baseline, and neither release 0.10.8 nor the compiler under test builds the program. Columns 2 and 3 pin `err:1`. Columns 6 and 7 are the codes with which the released compiler of 0.10.8 refuses the CURRENT file, for mic@3 and for MLIR. The test asks the compiler under test for its codes, and they must be the same.
+#   That compiler is the mindc of the release v0.10.8, sha256 96af368e53b89aadeb808ea3a87afe504cb4942fbdcf364fb95c7325364eceeb. The codes
+#   are those of `mindc FILE --emit-mic3 OUT` and of `mindc FILE --emit-mlir`.
 #   A program that builds again is red here and takes a row that pins its bytes. A program that 0.10.8 builds has a digest there and no code, so it cannot have this class.
 # range: a std module that calls the range checks of std.arena (std_bounds_index, std_bounds_count). The std of the 0105 compiler has no such function, so it refuses the current file. The row pins the new bytes; the end-to-end runs are tests/array_oob_trap_run.rs. Columns 6 and 7 are `-`.
 # division: a program with an integer division. The stop of a zero divisor no longer stops the least value divided by -1, which has a value now (tests/div_trap_engine_parity.rs). The mic@3 digest is the baseline digest, and the MLIR text with the former condition is the baseline text. Columns 6 and 7 are `-`.

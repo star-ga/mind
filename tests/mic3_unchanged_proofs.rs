@@ -137,7 +137,8 @@ mod gated {
     pub type D = (String, String);
 
     /// A row of `tests/fixtures/strlit_unchanged_rebless.tsv`: path, the digests that the compiler
-    /// under test builds (pinned), class, the 0105 digests (None: the baseline digests are they).
+    /// under test builds (pinned), class, the 0105 digests (None: the baseline digests are they). For
+    /// the class `unbuilt` these are the codes with which release 0.10.8 refuses the file.
     pub type Row = (String, D, String, Option<D>);
 
     /// The module as the 0105 compiler names its record allocator (the walk of
@@ -182,7 +183,7 @@ mod gated {
                         "unbuilt" => legs::is_code(d),
                         _ => is_sha(d),
                     };
-                    assert!(is_old(c[5]) && is_old(c[6]), "{}: 0105 digests", c[0]);
+                    assert!(is_old(c[5]) && is_old(c[6]), "{}: columns 6 and 7", c[0]);
                     d(c[5], c[6])
                 });
                 (c[0].into(), d(c[1], c[2]), c[3].into(), old)

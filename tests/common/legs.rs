@@ -112,7 +112,9 @@ pub fn is_code(code: &str) -> bool {
 pub fn code(out: &std::process::Output) -> String {
     let said = String::from_utf8_lossy(&out.stderr);
     let mut codes = (said.lines().filter(|l| l.starts_with("error"))).map(|l| {
-        let code = l.split_once("][").and_then(|(_, rest)| rest.get(..5));
+        // The text behind the head can quote another code.
+        let head = l.split_once(": ").map_or(l, |(head, _)| head);
+        let code = head.split_once("][").and_then(|(_, rest)| rest.get(..5));
         code.filter(|code| is_code(code))
     });
     match codes.next().flatten() {

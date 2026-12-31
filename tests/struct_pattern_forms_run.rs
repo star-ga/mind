@@ -22,7 +22,7 @@ mod common;
 #[path = "common/scope_rows.rs"]
 mod scope_rows;
 
-use common::project_parity::assert_both;
+use common::project_parity::{assert_both, assert_refused};
 use scope_rows::values;
 
 const DECLS: &str = "struct S { a: i64, b: i64 }\ntype Al = S;\ntype Al2 = Al;\ntype Small = u8;\n\
@@ -49,15 +49,29 @@ const ROWS: &str = "
 3 309 return match mk(c) { Al2 { a, b } => a * 100 + b, };
 3 309 return match mk(c) { Al { a, b: _ } if a > 5 => a, S { a, b } => a * 100 + b, };
 3 3 let d: Deep = Deep { p: mk(c), q: 1 }; return match d { Deep { p: Al { a }, q: _ } => a, };
-// A field whose written type is an alias of a struct holds that struct.
-3 3 let f: Far = Far { p: mk(c) }; return match f { Far { p: S { a } } => a, };
-3 12 let mut f: Far = Far { p: mk(c) }; f.p.b = 4; return f.p.a * f.p.b;
 3 1 let h: Held = Held { p: mk(c), w: 3 }; return match h { Held { p: S { a }, w: 3 } => if a == c { 1 } else { 2 }, _ => 9, };
 ";
 
 #[test]
 fn a_pattern_of_some_fields_or_of_an_alias_reads_the_fields() {
     values(DECLS, ROWS);
+}
+
+/// A field whose written type is an alias of a struct is not read: `f.p.a` and the pattern that reads
+/// it are refused, and never give another value.
+#[test]
+fn a_field_of_an_alias_type_is_refused_and_not_read_wrong() {
+    let bodies = [
+        ("match", "return match f { Far { p: S { a } } => a, };"),
+        ("field", "return f.p.a;"),
+        ("store", "f.p.b = 4; return f.p.a * f.p.b;"),
+    ];
+    for (name, body) in bodies {
+        let program =
+            format!("{DECLS}fn score() -> i64 {{ let mut f: Far = Far {{ p: mk(3) }}; {body} }}");
+        let needles = ["E6009", "struct field"];
+        assert_refused(&format!("alias_field_{name}"), &program, &[], &needles);
+    }
 }
 
 #[test]
