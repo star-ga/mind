@@ -130,7 +130,9 @@ fn stability_string() {
     check_or_skip("string");
 }
 
+/// `io.mind` has a `while` loop, which the formatter's parser reads under `std-surface` only.
 #[test]
+#[cfg(feature = "std-surface")]
 fn stability_io() {
     check_or_skip("io");
 }
@@ -173,12 +175,17 @@ fn stability_summary() {
     let base = manifest_dir().join("std");
     let cfg = default_cfg();
 
-    // toml.mind requires std-surface for while-loop parsing — tested separately
-    let std_files = ["vec", "string", "io", "map", "blas"];
+    // toml.mind requires std-surface for while-loop parsing — tested separately. io.mind requires it
+    // too, and is no file of the skip list: with std-surface it has to be stable.
+    let std_files: &[&str] = if cfg!(feature = "std-surface") {
+        &["vec", "string", "io", "map", "blas"]
+    } else {
+        &["vec", "string", "map", "blas"]
+    };
     let mut passed = 0usize;
     let mut skipped: Vec<(&str, &str)> = Vec::new();
 
-    for &name in &std_files {
+    for &name in std_files {
         let path = base.join(format!("{name}.mind"));
         let src = std::fs::read_to_string(&path)
             .unwrap_or_else(|e| panic!("cannot read {}: {e}", path.display()));

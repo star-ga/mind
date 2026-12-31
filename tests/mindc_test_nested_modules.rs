@@ -241,6 +241,7 @@ fn nested_discovery_preserves_depth_first_source_order_and_lines() {
 /// each test of the file failed by it. A wrong value still fails.
 // Mutant: no `severity_of` in `module_lets::of_entry`.
 #[test]
+#[cfg(feature = "std-surface")]
 fn a_warning_fails_no_test_of_a_project() {
     for (name, wanted) in [("warned_right", 5), ("warned_wrong", 6)] {
         let source = format!(
