@@ -45,7 +45,9 @@ the caller also passes `allow_stale=True`. Gate:
 `examples/mindc_mind/selfhost_so_provenance_smoke.py`.
 """
 
+import ctypes
 import hashlib
+import mmap
 import os
 import pathlib
 import subprocess
@@ -56,6 +58,24 @@ import struct
 _HERE = pathlib.Path(__file__).parent.resolve()
 _REPO = _HERE.parents[1]
 _LEGACY_SO = _HERE / "libmindc_mind.so"
+
+
+def _empty_header_page() -> None:
+    """The compiler in MIND reads the size of its arena in the header of its own image, at one of two
+    fixed addresses (nboh_at in nb_own_head.mind). The library is not that image: in a process with
+    nothing there, as a position-independent Python, the read is signal 11. An empty page is "no header".
+    """
+    if sys.platform != "linux":
+        return
+    libc, no_replace = ctypes.CDLL(None), 0x100000
+    libc.mmap.restype = ctypes.c_void_p
+    libc.mmap.argtypes = [ctypes.c_void_p, ctypes.c_size_t] + [ctypes.c_int] * 3 + [ctypes.c_long]
+    flags = mmap.MAP_PRIVATE | mmap.MAP_ANONYMOUS | no_replace
+    for address in (0x400000, 0x800000):  # it fails where the process has a page there already: right
+        libc.mmap(address, 4096, mmap.PROT_READ, flags, -1, 0)
+
+
+_empty_header_page()
 
 
 def release_mindc_path() -> pathlib.Path:
