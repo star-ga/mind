@@ -26,8 +26,12 @@ pub(in crate::type_checker::resolve) fn explain(
         return report;
     }
     let homes = homes(name);
+    // Most names are in no module of std: the imports take a walk through the whole file.
+    if homes.is_empty() {
+        return report;
+    }
     let imported = given_on::with_given(crate::project::stdlib::std_import_roots(file));
-    if homes.is_empty() || homes.iter().any(|home| imported.contains(home)) {
+    if homes.iter().any(|home| imported.contains(home)) {
         return report;
     }
     let imports: Vec<String> = homes.iter().map(|m| format!("`import {m};`")).collect();
