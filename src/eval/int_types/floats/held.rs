@@ -132,6 +132,14 @@ fn calculated(node: &Node) -> bool {
 }
 
 impl Typer<'_> {
+    /// Is `part` a float out of a list that grows, by its read or by its name?
+    fn is_held(&mut self, part: &Node) -> bool {
+        match bare(part) {
+            Node::Lit(Literal::Ident(name), _) => self.bound(name).is_some_and(|b| b.held),
+            part => self.held_type(part).is_some(),
+        }
+    }
+
     /// Has the calculation `node` whole numbers only, and is one of them read out of a list of floats
     /// that grows? The reads are asked first, for only they answer without typing a part again.
     fn whole_numbers(&mut self, node: &Node) -> bool {
@@ -139,11 +147,7 @@ impl Typer<'_> {
         numbers(node, &mut parts);
         let mut others = Vec::new();
         for part in &parts {
-            let held = match bare(part) {
-                Node::Lit(Literal::Ident(name), _) => self.bound(name).is_some_and(|b| b.held),
-                part => self.held_type(part).is_some(),
-            };
-            if !held {
+            if !self.is_held(part) {
                 others.push(*part);
             }
         }
@@ -268,6 +272,16 @@ impl Typer<'_> {
     pub(in super::super) fn whole_count(&mut self, value: &Node) {
         if calculated(value) && self.whole_numbers(value) {
             self.whole_place(value);
+        }
+    }
+
+    /// The same for the value of a cast to an integer, when a whole number stands in it: elements of
+    /// the list alone are calculated as floats there, `(a[0] / a[1] * a[1]) as i64`.
+    pub(in super::super) fn whole_cast(&mut self, value: &Node) {
+        let mut parts = Vec::new();
+        numbers(value, &mut parts);
+        if parts.into_iter().any(|part| !self.is_held(part)) {
+            self.whole_count(value);
         }
     }
 
