@@ -212,6 +212,10 @@ fn has_number(e: &std::fs::DirEntry) -> bool {
         .all(|b| b.is_ascii_digit())
 }
 
+/// How long a process may take to start or to be gone. A loaded host can need more than one second
+/// for the end of a killed one; the wait ends as soon as it is gone.
+const PATIENCE: Duration = Duration::from_secs(20);
+
 #[test]
 fn a_killed_build_leaves_no_process_and_no_file() {
     if one_processor() {
@@ -232,7 +236,7 @@ fn a_killed_build_leaves_no_process_and_no_file() {
             .expect("spawn mindc");
         // The kill comes when the compiler works, then a little later each time.
         let start = Instant::now();
-        while processes(&word) < 2 && start.elapsed() < Duration::from_secs(20) {
+        while processes(&word) < 2 && start.elapsed() < PATIENCE {
             if mindc.try_wait().expect("try_wait").is_some() {
                 break;
             }
@@ -242,7 +246,7 @@ fn a_killed_build_leaves_no_process_and_no_file() {
         let _ = mindc.kill();
         let _ = mindc.wait();
         let start = Instant::now();
-        while processes(&word) > 0 && start.elapsed() < Duration::from_secs(1) {}
+        while processes(&word) > 0 && start.elapsed() < PATIENCE {}
         assert_eq!(processes(&word), 0, "a process stayed (kill {wait})");
         let left = std::fs::read_dir(&temp).expect("list").count();
         assert_eq!(left, 0, "a temporary file stayed (kill {wait})");
