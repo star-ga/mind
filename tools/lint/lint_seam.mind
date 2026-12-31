@@ -21,6 +21,7 @@
 import lint_adapter;
 import lint_bytes;
 import lint_frame;
+import lint_given;
 import lint_names;
 import lint_path;
 import lint_rule_import;
@@ -122,7 +123,13 @@ fn lint_request_lint(o: i64, s: i64, file: i64) -> i64 {
     let open: i64 = lint_rule_import_open(cx);
     let mut i: i64 = 0;
     while i < lint_len(open) {
-        let _n: i64 = lint_node_set_kids(lint_at(open, i), lint_names_find(s, lint_at(open, i)), 0);
+        let one: i64 = lint_at(open, i);
+        let names: i64 = lint_names_find(s, one);
+        let mut given: i64 = 0;
+        if lint_rule_import_hit(cx, names) == 0 {
+            given = lint_given_ask(lint_names_given(s), cx, one);
+        }
+        lint_node_set_kids(one, names, given);
         i = i + 1;
     }
     let found: i64 = lint_find_run_all(cx);

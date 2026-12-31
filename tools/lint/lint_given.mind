@@ -1,0 +1,222 @@
+// Copyright 2026 STARGA Inc.
+// Licensed under the Apache License, Version 2.0.
+// Part of the MIND project (Machine Intelligence Native Design).
+//
+// Lint tool: does an import give a function that the file calls? Rule 4 asks this for an import whose
+// module exports no name that the file writes, or that names no module. mindc asks the same two
+// questions. A module gives on what its `pub import`s name, a standard module what each import of it
+// names, and for a word of an `export` list that the module does not declare each import counts. In a
+// run over more than one file nobody knows the project of a file, so each module counts whose name ends
+// with the import path.
+// A module here is a list: 0 the address of its name, 1 the length, 2 the functions that another file
+// can call, as address pairs, 3 its imports: address, length, 1 = given on, 4 the last question that
+// met it, 5 the words of its `export` lists that it does not declare, as address pairs.
+// `calls` are the functions that the file calls, as address pairs.
+
+import lint_bytes;
+import lint_path;
+import lint_scope;
+import lint_tree;
+
+pub fn lint_given_new(at: i64, len: i64) -> i64 {
+    let m: i64 = lint_new();
+    lint_push(m, at);
+    lint_push(m, len);
+    lint_push(m, lint_new());
+    lint_push(m, lint_new());
+    lint_push(m, 0);
+    lint_push(m, lint_new());
+    m
+}
+
+// A name of the module `m`: a function that another file can call, or a word of its list that it does
+// not declare.
+pub fn lint_given_name(m: i64, declared: i64, at: i64, len: i64) -> i64 {
+    let names: i64 = lint_at(m, 5 - declared * 3);
+    lint_push(names, at);
+    lint_push(names, at + len)
+}
+
+// An import of the module `m`, with `public` = 1 behind the word `pub`.
+pub fn lint_given_import(m: i64, public: i64, at: i64, len: i64) -> i64 {
+    let paths: i64 = lint_at(m, 3);
+    lint_push(paths, at);
+    lint_push(paths, len);
+    lint_push(paths, public | lint_given_starts(lint_at(m, 0), lint_at(m, 1), "std."))
+}
+
+fn lint_given_starts(at: i64, len: i64, s: String) -> i64 {
+    if len < s.len {
+        return 0;
+    }
+    lint_is(at, 0, s.len, s)
+}
+
+// How the name of the module `m` fits the path: 3 it is the path, 2 `crate.` stands before it, 1 it
+// ends with the path behind a point, 0 not. A standard module fits with its whole name only, and a
+// file `std/x.mind` of the run, 4, stands in its place.
+fn lint_given_fit(m: i64, at: i64, len: i64) -> i64 {
+    let name: i64 = lint_at(m, 0);
+    let more: i64 = lint_at(m, 1) - len;
+    if more < 0 || lint_same(name + more, at, len) == 0 {
+        return 0;
+    }
+    if more == 0 {
+        return 3;
+    }
+    if __mind_load_i8(name + more - 1) != 46 {
+        return 0;
+    }
+    if more == 6 && lint_is(name, 0, 6, "crate.") == 1 {
+        return 2 + lint_given_starts(at, len, "std.") * 2;
+    }
+    if lint_given_starts(at, len, "std.") + lint_given_starts(name, more, "std.") > 0 {
+        return 0;
+    }
+    1
+}
+
+// 1 when the name [lo, hi) is one of the address pairs.
+pub fn lint_given_has(pairs: i64, lo: i64, hi: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < lint_len(pairs) {
+        let at: i64 = lint_at(pairs, i);
+        if lint_at(pairs, i + 1) - at == hi - lo && lint_same(at, lo, hi - lo) == 1 {
+            return 1;
+        }
+        i = i + 2;
+    }
+    0
+}
+
+// 1 when the file calls a function of the module `m`, or one that `m` gives on.
+fn lint_given_of(all: i64, m: i64, calls: i64, turn: i64) -> i64 {
+    if lint_at(m, 4) == turn {
+        return 0;
+    }
+    lint_set(m, 4, turn);
+    let names: i64 = lint_at(m, 2);
+    let mut i: i64 = 0;
+    while i < lint_len(names) {
+        if lint_given_has(calls, lint_at(names, i), lint_at(names, i + 1)) == 1 {
+            return 1;
+        }
+        i = i + 2;
+    }
+    if lint_given_on(all, m, calls, turn, 1) == 1 {
+        return 1;
+    }
+    let words: i64 = lint_at(m, 5);
+    i = 0;
+    while i < lint_len(words) {
+        if lint_given_has(calls, lint_at(words, i), lint_at(words, i + 1)) == 1 {
+            // A question of its own for this word. Below it the question stays the same.
+            let mut one: i64 = calls;
+            let mut next: i64 = turn;
+            if lint_len(calls) > 2 {
+                one = lint_new();
+                next = one;
+                lint_push(one, lint_at(words, i));
+                lint_push(one, lint_at(words, i + 1))
+            }
+            if lint_given_on(all, m, one, next, 0) == 1 {
+                return 1;
+            }
+        }
+        i = i + 2;
+    }
+    0
+}
+
+// The same for the imports of `m`: those that it gives on, with `least` = 0 each one.
+fn lint_given_on(all: i64, m: i64, calls: i64, turn: i64, least: i64) -> i64 {
+    let paths: i64 = lint_at(m, 3);
+    let mut i: i64 = 0;
+    while i < lint_len(paths) {
+        if lint_at(paths, i + 2) >= least && lint_given_by(all, lint_at(paths, i), lint_at(paths, i + 1), calls, turn) == 1 {
+            return 1;
+        }
+        i = i + 3;
+    }
+    0
+}
+
+// The same for the modules that a path names: the last one that has the path as its name, or each
+// one whose name ends with it.
+fn lint_given_by(all: i64, at: i64, len: i64, calls: i64, turn: i64) -> i64 {
+    let mut best: i64 = 0;
+    let mut i: i64 = 0;
+    while i < lint_len(all) {
+        let fit: i64 = lint_given_fit(lint_at(all, i), at, len);
+        if fit > best {
+            best = fit;
+        }
+        i = i + 1;
+    }
+    if best == 0 {
+        if lint_given_starts(at, len, "crate.") == 1 {
+            return lint_given_by(all, at + 6, len - 6, calls, turn);
+        }
+        return lint_given_item(all, at, len, calls);
+    }
+    while i > 0 {
+        i = i - 1;
+        if lint_given_fit(lint_at(all, i), at, len) == best {
+            if lint_given_of(all, lint_at(all, i), calls, turn) == 1 {
+                return 1;
+            }
+            if best > 1 {
+                return 0;
+            }
+        }
+    }
+    0
+}
+
+// The same for a path that names no module: a standard module without a source, or one function behind
+// the name of its module (`pub import side.f;`).
+fn lint_given_item(all: i64, at: i64, len: i64, calls: i64) -> i64 {
+    if lint_is(at, 0, len, "std.core") + lint_is(at, 0, len, "std.diff") + lint_is(at, 0, len, "std.math") + lint_is(at, 0, len, "std.tensor") > 0 {
+        return lint_given_built_in(calls);
+    }
+    let mut cut: i64 = len;
+    while cut > 0 && __mind_load_i8(at + cut - 1) != 46 {
+        cut = cut - 1;
+    }
+    if cut == 0 || lint_given_has(calls, at + cut, at + len) == 0 {
+        return 0;
+    }
+    let mut i: i64 = 0;
+    while i < lint_len(all) {
+        let m: i64 = lint_at(all, i);
+        if lint_given_fit(m, at, cut - 1) > 0 && lint_given_has(lint_at(m, 2), at + cut, at + len) == 1 {
+            return 1;
+        }
+        i = i + 1;
+    }
+    0
+}
+
+// 1 when the file calls a function of the standard modules that have no source. The list is that of
+// mindc (BARE_BUILTINS).
+fn lint_given_built_in(calls: i64) -> i64 {
+    let names: String = "abs argmax backward conv2d cos exp fft fft2d floor full gather ifft linspace log log10 log2 log_softmax matmul max maxpool2d mean ones pow rand_normal rand_uniform random random_normal relu reshape round sigmoid sin sqrt sum ";
+    let mut from: i64 = 0;
+    let mut to: i64 = 0;
+    while to < names.len {
+        if __mind_load_i8(names.addr + to) == 32 {
+            if lint_given_has(calls, names.addr + from, names.addr + to) == 1 {
+                return 1;
+            }
+            from = to + 1;
+        }
+        to = to + 1;
+    }
+    0
+}
+
+// 1 when the file calls a function that the import `one` gives. `all` are the modules of the run.
+pub fn lint_given_ask(all: i64, cx: i64, one: i64) -> i64 {
+    let path: i64 = lint_set_name(one);
+    lint_given_by(all, lint_path_at(path), lint_len(path), lint_cx_get(cx, 18), one)
+}

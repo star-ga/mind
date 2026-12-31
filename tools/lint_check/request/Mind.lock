@@ -11,7 +11,7 @@ tree_sha256 = "c95b82418e524600c67ba5b6cc48d1cc4d61240e08fe223d30b8af2482b8f002"
 name = "mindc_mind_lint"
 source = "path:../../lint"
 rev = ""
-tree_sha256 = "07edd3076af61d8219cce01104cdb9d7698b03f40123f48586ceac8af33299fa"
+tree_sha256 = "a2b393625a80b804714a1a96a343681cd59012131792d8eaead9610ed262da04"
 
 [[dependencies]]
 name = "mindc_mind_modules"

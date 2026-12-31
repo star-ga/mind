@@ -7,6 +7,7 @@
 
 import lint_adapter;
 import lint_bytes;
+import lint_given;
 import lint_project;
 import lint_refuse;
 import lint_rule_import;
@@ -26,7 +27,11 @@ pub fn lint_judge_imports(s: i64, r: i64) -> i64 {
         if names < 0 {
             return lint_cx_gap(cx, 10, lint_node_start(one));
         }
-        lint_node_set_kids(one, names, 0);
+        let mut given: i64 = 0;
+        if lint_rule_import_hit(cx, names) == 0 {
+            given = lint_given_ask(lint_project_given(lint_set_answers(s)), cx, one);
+        }
+        lint_node_set_kids(one, names, given);
         i = i + 1;
     }
     0
