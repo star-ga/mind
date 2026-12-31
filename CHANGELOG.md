@@ -290,6 +290,7 @@ These forms build with a warning. They keep the value that they have in 0.10.8 w
 - **`remove_recursive` of std.fs removes a tree of any depth that the stack of the program holds.** 0.10.8 gave 0 and left the tree when a path in it was longer than the system takes (4,096 bytes on Linux).
 - **`remove_recursive` of std.fs names each entry by its open folder, and it never opens a link in the tree.** A link in the tree is removed itself.
 - **`x509_verify_server_chain` of std.x509 finds the good path beside a broken certificate.** A certificate behind the first one that does not parse, or that has an algorithm the library does not know, is not used and does not stop the search. 0.10.8 gave its error, for example -1, -2 or -12, for the whole chain. The first certificate, the one of the server, must still parse.
+- **A native build writes no file when the end of its image is missing.** The program headers say how long the image is, and `mindc` compares that with what it got.
 
 ### Known limits
 
