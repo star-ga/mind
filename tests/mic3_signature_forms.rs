@@ -219,3 +219,31 @@ fn the_writer_makes_no_file_that_verify_refuses() {
     }
     assert!(bad.is_empty(), "{bad:#?}");
 }
+
+/// `Vec<T>` and `array<T>` are one type, so a file has the same bytes with either word, whatever `T` is.
+#[test]
+fn a_list_has_one_name_in_the_record_of_a_function() {
+    let dir = common::scratch_dir("mic3_signature_lists");
+    let (file, art) = (dir.join("m.mind"), dir.join("m.mic3"));
+    let head = "struct P { x: i64, y: i64 }\nenum E { A, B(i64) }\ntype I = u64;\n";
+    let bytes = |text: String| {
+        std::fs::write(&file, &text).expect("write");
+        let mut run = std::process::Command::new(env!("CARGO_BIN_EXE_mindc"));
+        let run = run.args([file.as_os_str(), "--emit-mic3".as_ref(), art.as_os_str()]);
+        let out = run.output().expect("run mindc");
+        assert!(
+            out.status.success(),
+            "{text}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        std::fs::read(&art).expect("read")
+    };
+    let types = "Vec<P>|Vec<E>|Vec<I>|Vec<Vec<I>>|Option<Vec<P>>|(Vec<P>, i64)|&[Vec<P>]|*const Vec<P>|Vec<i64>";
+    for ty in types.split('|') {
+        let text = format!("{head}pub fn f(x: {ty}) -> i64 {{ 1 }}\nfn main() -> i64 {{ 0 }}\n");
+        let one = bytes(text.replace("Vec<", "array<"));
+        assert!(one.windows(6).any(|part| part == b"array<"), "{ty}");
+        assert_eq!(bytes(text), one, "{ty}");
+    }
+    std::fs::remove_dir_all(&dir).expect("remove scratch");
+}

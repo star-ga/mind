@@ -34,6 +34,30 @@ pub(crate) fn listed(ty: &TypeAnn) -> TypeAnn {
     }
 }
 
+/// `ty` with each `Vec<T>` in it as `array<T>`, whatever the lowering knows of `T`: a type record
+/// has one text for a list.
+pub(crate) fn one_name(ty: TypeAnn) -> TypeAnn {
+    match each_part(ty, &one_name) {
+        TypeAnn::Generic { name, args } if name == "Vec" && args.len() == 1 => TypeAnn::Generic {
+            name: "array".into(),
+            args,
+        },
+        TypeAnn::RawPtr { mutable, pointee } => TypeAnn::RawPtr {
+            mutable,
+            pointee: Box::new(one_name(*pointee)),
+        },
+        ty => ty,
+    }
+}
+
+/// Does a file with `items` declare a type `Vec` itself?
+pub(crate) fn owns_vec(items: &[Node]) -> bool {
+    items.iter().any(|item| {
+        matches!(item, Node::StructDef { name, .. } | Node::EnumDef { name, .. }
+            | Node::TypeAlias { name, .. } if name == "Vec")
+    })
+}
+
 /// [`listed`] of each type of a signature, a record or a payload.
 pub(crate) fn all(types: &[TypeAnn]) -> Vec<TypeAnn> {
     types.iter().map(listed).collect()
@@ -43,11 +67,7 @@ pub(crate) fn all(types: &[TypeAnn]) -> Vec<TypeAnn> {
 /// type `Vec` itself keeps the name, and so does a constant whose elements are numbers: its
 /// literal is a fixed array.
 pub(crate) fn normalize(module: &Module) -> Option<Module> {
-    let own = |item: &Node| {
-        matches!(item, Node::StructDef { name, .. } | Node::EnumDef { name, .. }
-            | Node::TypeAlias { name, .. } if name == "Vec")
-    };
-    if !module_mentions_vec(module) || module.items.iter().any(own) {
+    if !module_mentions_vec(module) || owns_vec(&module.items) {
         return None;
     }
     let mut out = module.clone();
