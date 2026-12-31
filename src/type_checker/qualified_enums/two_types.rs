@@ -44,6 +44,10 @@ impl<'a> Question<'a> {
     }
 
     fn answer(&self, name: &str) -> Option<String> {
+        // Only a line `use a.Name;` gives a name two types: no other one is written down.
+        if !self.gives(name) {
+            return None;
+        }
         let known = self.answers.borrow().get(name).cloned();
         known.unwrap_or_else(|| {
             let answer = self.two_types(name).map(|two| text(name, &two));
@@ -57,6 +61,10 @@ impl<'a> Question<'a> {
     /// need no type beside them to read a value of the other `S`.
     pub(super) fn of_variants(&self, src: &str) -> Vec<(Span, String)> {
         let mut found = Vec::new();
+        // Only an import gives a name: a file without one asks nothing.
+        if self.imports.is_empty() {
+            return found;
+        }
         // `pattern`: where the pattern of the arm at `span` ends.
         let mut ask = |path: &str, span: Span, pattern: Option<usize>| {
             let enum_path = path.rsplit_once("::").or_else(|| path.rsplit_once('.'));
