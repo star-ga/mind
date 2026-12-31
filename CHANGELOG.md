@@ -109,6 +109,7 @@ A right call of these functions gives another answer than in 0.10.8.
 **Numbers and values**
 
 - A float where an integer is declared, through a name, an `if` or an element (E2001). Write `x as i64`.
+- An integer that a name of the type `f64` holds from a `map<K, f64>`, written by `print(x)`: the build ends in an error of the MLIR tools; 0.10.8 printed the integer. Write `print(x as i64)`, or `print(string_from_f64(x))` of std.string_f64.
 - A float beside an integer on two ways of one value without a written type: `let x = if c { 1 } else { 2.0 };`, also in a `match`, and a name or a calculation of integers beside a float where the type is written too, `let f: f64 = if k { a & b } else { 1.5 };` (E2001). Write `1.0`, or a cast as `n as f64`.
 - A function without a result type that reads a float out of a list, an `Option` or a map (E2001 in an MLIR build). 0.10.8 built it where the values were whole numbers. Write the result type, `-> f64`.
 - `-true` and `~true` (E2005). Write `!b` for the other truth value, or `-(b as i64)`.
@@ -253,6 +254,7 @@ These forms build with a warning. They keep the value that they have in 0.10.8 w
 - **A type name that is an alias or an enum in another module is never read as the record or the enum of the reader.** A read is right, or it is refused with the line to write.
 - **A cast of an enum value to an integer type gives the number of its variant** also where the enum has its name by an alias, or where the file that reads it has an alias of that name.
 - **The result type of a function of another module that names an alias is the record behind the alias**, and `pub import` gives the aliases of a module on, as it does for records, functions and constants: with `pub import b;` in a.mind, `use a.T; let t: T = a.mkt();` builds with `--backend mlir`. Name such a type by `use a.T;`: the form `a.T` is no type name (E2002), as in 0.10.8.
+- **A map with `f64` values builds with `--backend mlir`**: `let x: f64 = m.get(1);` is the float. 0.10.8 ended in an error of the MLIR tools.
 - **A method of a number has the type that it declares.** `match self.o() { Some(q) => .. }` in an `impl` for `u8` builds, also with `usize` or an alias, and a method that gives a text prints that text.
 - **`(a | b) >> n` of a `u8` and an `i8` shifts the `i64` that the documentation names.** A count in a variable and a written one give the same value.
 - **`let n: i64 = (a & b) + 127` no longer has the warning that the result is cut to 8 bits.** It is not. Another warning about 0.11 stands there (`value_change`), see "Changes in 0.11".
