@@ -19,6 +19,8 @@
 ))]
 
 mod common;
+#[path = "map_methods_run/new_map.rs"]
+mod new_map;
 use common::project_parity::{assert_build, assert_refused};
 
 const HEAD: &str = "import std.map;\nimport std.string;\nstruct P { x: i64 }\nstruct Q { a: f64, x: i64 }\n\

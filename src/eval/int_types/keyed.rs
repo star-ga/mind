@@ -67,9 +67,11 @@ fn both(a: &TypeAnn, b: &TypeAnn) -> Option<TypeAnn> {
 }
 
 impl Typer<'_> {
-    /// The type of the literal `node`, `set<K>` or `map<K, V>`.
+    /// The type of the literal `node`, `set<K>` or `map<K, V>`. Nobody can tell what goes into `{}`:
+    /// a name for it takes no value before its type is written, as in release 0.10.8.
     pub(super) fn keyed(&mut self, node: &mut Node) -> Ty {
         let (name, parts) = match node {
+            Node::MapLit { entries, .. } if entries.is_empty() => return Ty::No,
             Node::SetLit { elements, .. } => {
                 let keys = elements.iter_mut().map(|e| self.word(e)).collect();
                 ("set", vec![one(keys)])
