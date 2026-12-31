@@ -48,6 +48,7 @@ const POSIX: &str = "std.posix";
 type Signature = (Vec<TypeAnn>, Option<TypeAnn>);
 
 /// One function of the program's own sources.
+#[cfg_attr(test, derive(Debug))]
 struct ProgramFn {
     module: String,
     /// Another file sees it: `pub` where its file has no `export` list, else named in the list.
@@ -58,6 +59,7 @@ struct ProgramFn {
 }
 
 /// The contested names of one linked unit.
+#[cfg_attr(test, derive(Debug))]
 pub(crate) struct LinkNames {
     /// The module paths of the program.
     modules: BTreeSet<String>,

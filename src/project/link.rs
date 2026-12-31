@@ -108,6 +108,12 @@ pub(super) fn find_names_late(find: Box<dyn FnOnce()>) {
     });
 }
 
+/// Are the names of the open unit not found yet, for nobody has asked?
+#[cfg(all(test, feature = "cross-module-imports", feature = "mlir-build"))]
+pub(super) fn names_wait() -> bool {
+    UNIT.with(|u| u.borrow().as_ref().is_some_and(|unit| unit.late.is_some()))
+}
+
 /// The contested names of the open unit. A question that comes while they are found gets none.
 #[cfg(all(feature = "cross-module-imports", feature = "mlir-build"))]
 pub(super) fn names() -> Option<std::rc::Rc<super::link_names::LinkNames>> {

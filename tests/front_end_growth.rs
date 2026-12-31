@@ -310,10 +310,9 @@ fn a_small_program_stays_below_its_fixed_mark() {
 }
 
 /// What one call of `mindc check --no-fmt --no-typecheck` over `n` files allocates: how often, and how
-/// many bytes, for a list of all functions is one allocation. Each file is a program of its own. Three
-/// of them make the check ask whether an import gives a function of another file: one calls a name that
-/// `std.fs` gives on, one has a function of that name without `pub`, and one ends without a value. Each
-/// function of the others ends in a call of another file.
+/// many bytes, for a list of all functions is one allocation. Each file is a program of its own. One
+/// calls a name that `std.fs` gives on, one has a function of that name without `pub`, and one ends
+/// without a value. Each function of the others ends in a call of another file.
 #[cfg(feature = "cross-module-imports")]
 fn checked_in_one_call(n: usize) -> [usize; 2] {
     use libmind::check::{CheckOptions, run_check};
@@ -351,8 +350,7 @@ fn checked_in_one_call(n: usize) -> [usize; 2] {
     [times, BYTES.get() - before]
 }
 
-/// Mutants: `given_on` asks a whole `build_module_table`, which looks for the reads of each file in
-/// the table of all of them; `candidates` in `module_table_unread.rs` lists all functions for each call.
+/// Mutant: `candidates` in `module_table_unread.rs` lists all functions for each call.
 #[cfg(feature = "cross-module-imports")]
 #[test]
 fn one_file_costs_the_same_in_a_check_of_twice_the_files() {
