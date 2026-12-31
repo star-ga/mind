@@ -110,8 +110,8 @@ fn read(head: &str, lines: usize, line: impl Fn(usize) -> String) -> usize {
     READ.get() - before
 }
 
-/// A line of a long function costs the same at each place of it, also behind a loop whose counter had a
-/// mark: 300 lines more read as many entries as the 300 lines before them.
+/// A line of a long function costs the same at each place of it, and a loop in front whose counter had a mark
+/// changes nothing: 300 lines more read as many entries as the 300 lines before them.
 // Mutants: `has_whole` walks the list; `place` walks the list; `truncate` leaves `marked` as it is.
 #[test]
 fn a_long_function_reads_no_name_for_each_name() {
@@ -123,12 +123,13 @@ fn a_long_function_reads_no_name_for_each_name() {
         |at| format!("for i{at} in 0..small {{ s = s + i{at}; }}"),
     ];
     for line in lines {
-        for head in ["", counted] {
-            let of = |lines| read(head, lines, line);
-            let (short, middle, long) = (of(300), of(600), of(900));
+        let costs = ["", counted].map(|head| {
+            let [short, middle, long] = [300, 600, 900].map(|lines| read(head, lines, line));
             let text = format!("{}: {short} {middle} {long}", line(7));
             assert_eq!(long - middle, middle - short, "{text}");
             assert!(long - middle <= 300 * 40, "{text}");
-        }
+            long - middle
+        });
+        assert_eq!(costs[0], costs[1], "behind a mark: {}", line(7));
     }
 }
