@@ -30,6 +30,10 @@ All arguments are integers, or all are `f64` (`abs(sqrt(x))` is an `f64` call). 
 writes is a float beside a float, as at any `f64` parameter. An integer narrower
 than 64 bits is widened to `i64`, and the result is an `i64`.
 
+So a smaller place takes the result only where it holds each argument: `let a: u8 = max(x, 2)` with a
+`u8` `x`. With an `i64` in it, and for each `pow` that is not written with two numbers, it is refused
+(`E2001`), as each other `i64` is: write `max(n, 2) as u8` for the low bits.
+
 These calls are refused:
 
 - another number of arguments (E2005);

@@ -197,7 +197,7 @@ impl Stores<'_> {
     }
 
     /// The value of a number as it is written; `true` and a literal above `i64::MAX` are none.
-    fn bare_number(&self, node: &Node) -> Option<i64> {
+    pub(super) fn bare_number(&self, node: &Node) -> Option<i64> {
         match node {
             Node::Paren(inner, _) => self.bare_number(inner),
             Node::Neg { operand, .. } => self.bare_number(operand)?.checked_neg(),

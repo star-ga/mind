@@ -98,6 +98,7 @@ tables!(
     bytes_texts,
     other_plain_enum,
     bytes_of_a_length,
+    number_results,
 );
 
 /// The warning of a `print` that 0.10.8 wrote in another order stands one time in the check, in both

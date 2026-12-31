@@ -13,7 +13,7 @@ use crate::ast::{Node, Span};
 use crate::number_fns::{NumberFn, find, unclaimed};
 
 /// The function that `callee` means here: none where the file or an import has the name.
-fn meant(callee: &str) -> Option<&'static NumberFn> {
+pub(super) fn meant(callee: &str) -> Option<&'static NumberFn> {
     let found = find(callee).filter(|_| unclaimed(callee))?;
     #[cfg(feature = "cross-module-imports")]
     if super::super::super::cm_lookup_fn(callee).is_some() {

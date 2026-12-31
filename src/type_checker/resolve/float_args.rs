@@ -14,6 +14,12 @@ use crate::ast::Node;
 
 mod number_rules;
 
+/// The name of the number function that `callee` means in the file under check.
+#[cfg(feature = "std-surface")]
+pub(in crate::type_checker) fn number_fn(callee: &str) -> Option<&'static str> {
+    number_rules::meant(callee).map(|found| found.0)
+}
+
 /// The class of the value of a call: the declared result of a function of the file, or the
 /// class of the arguments of a number function.
 pub(in crate::type_checker) fn call_class(

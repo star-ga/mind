@@ -1,0 +1,388 @@
+# The result of `abs`, `min`, `max`, `clamp`, `pow` and `gcd` of integers is an `i64`: a smaller place that does
+# not hold each argument is refused as it is for each other `i64`, and a place that holds them takes it.
+
+=== abs_let | refused E2001 | of type `u8` cannot hold this value of type `i64`
+fn far() -> i64 { return 300; }
+fn low() -> i64 { return 0 - 5; }
+fn small() -> u8 { return 200; }
+fn signed() -> i8 { return 0 - 5; }
+fn main() -> i64 { let a: u8 = abs(far()); print(a); return 0; }
+
+=== abs_argument | refused E2001 | of type `u8` cannot hold this value of type `i64`
+fn as_wide(a: u8) -> i64 { return a as i64; }
+fn far() -> i64 { return 300; }
+fn low() -> i64 { return 0 - 5; }
+fn small() -> u8 { return 200; }
+fn signed() -> i8 { return 0 - 5; }
+fn main() -> i64 { print(as_wide(abs(far()))); return 0; }
+
+=== abs_result | refused E2001 | of type `u8` cannot hold this value of type `i64`
+fn cut() -> u8 { return abs(far()); }
+fn far() -> i64 { return 300; }
+fn low() -> i64 { return 0 - 5; }
+fn small() -> u8 { return 200; }
+fn signed() -> i8 { return 0 - 5; }
+fn main() -> i64 { print(cut()); return 0; }
+
+=== abs_field | refused E2001 | of type `u8` cannot hold this value of type `i64`
+struct R { a: u8 }
+fn far() -> i64 { return 300; }
+fn low() -> i64 { return 0 - 5; }
+fn small() -> u8 { return 200; }
+fn signed() -> i8 { return 0 - 5; }
+fn main() -> i64 { let r = R { a: abs(far()) }; print(r.a); return 0; }
+
+=== abs_element | refused E2001 | of type `u8` cannot hold this value of type `i64`
+fn far() -> i64 { return 300; }
+fn low() -> i64 { return 0 - 5; }
+fn small() -> u8 { return 200; }
+fn signed() -> i8 { return 0 - 5; }
+fn main() -> i64 { let v: array<u8> = [abs(far())]; print(v[0]); return 0; }
+
+=== min_let | refused E2001 | of type `u8` cannot hold this value of type `i64`
+fn far() -> i64 { return 300; }
+fn low() -> i64 { return 0 - 5; }
+fn small() -> u8 { return 200; }
+fn signed() -> i8 { return 0 - 5; }
+fn main() -> i64 { let a: u8 = min(far(), 400); print(a); return 0; }
+
+=== min_argument | refused E2001 | of type `u8` cannot hold this value of type `i64`
+fn as_wide(a: u8) -> i64 { return a as i64; }
+fn far() -> i64 { return 300; }
+fn low() -> i64 { return 0 - 5; }
+fn small() -> u8 { return 200; }
+fn signed() -> i8 { return 0 - 5; }
+fn main() -> i64 { print(as_wide(min(far(), 400))); return 0; }
+
+=== min_result | refused E2001 | of type `u8` cannot hold this value of type `i64`
+fn cut() -> u8 { return min(far(), 400); }
+fn far() -> i64 { return 300; }
+fn low() -> i64 { return 0 - 5; }
+fn small() -> u8 { return 200; }
+fn signed() -> i8 { return 0 - 5; }
+fn main() -> i64 { print(cut()); return 0; }
+
+=== min_field | refused E2001 | of type `u8` cannot hold this value of type `i64`
+struct R { a: u8 }
+fn far() -> i64 { return 300; }
+fn low() -> i64 { return 0 - 5; }
+fn small() -> u8 { return 200; }
+fn signed() -> i8 { return 0 - 5; }
+fn main() -> i64 { let r = R { a: min(far(), 400) }; print(r.a); return 0; }
+
+=== min_element | refused E2001 | of type `u8` cannot hold this value of type `i64`
+fn far() -> i64 { return 300; }
+fn low() -> i64 { return 0 - 5; }
+fn small() -> u8 { return 200; }
+fn signed() -> i8 { return 0 - 5; }
+fn main() -> i64 { let v: array<u8> = [min(far(), 400)]; print(v[0]); return 0; }
+
+=== max_let | refused E2001 | of type `u8` cannot hold this value of type `i64`
+fn far() -> i64 { return 300; }
+fn low() -> i64 { return 0 - 5; }
+fn small() -> u8 { return 200; }
+fn signed() -> i8 { return 0 - 5; }
+fn main() -> i64 { let a: u8 = max(far(), 2); print(a); return 0; }
+
+=== max_argument | refused E2001 | of type `u8` cannot hold this value of type `i64`
+fn as_wide(a: u8) -> i64 { return a as i64; }
+fn far() -> i64 { return 300; }
+fn low() -> i64 { return 0 - 5; }
+fn small() -> u8 { return 200; }
+fn signed() -> i8 { return 0 - 5; }
+fn main() -> i64 { print(as_wide(max(far(), 2))); return 0; }
+
+=== max_result | refused E2001 | of type `u8` cannot hold this value of type `i64`
+fn cut() -> u8 { return max(far(), 2); }
+fn far() -> i64 { return 300; }
+fn low() -> i64 { return 0 - 5; }
+fn small() -> u8 { return 200; }
+fn signed() -> i8 { return 0 - 5; }
+fn main() -> i64 { print(cut()); return 0; }
+
+=== max_field | refused E2001 | of type `u8` cannot hold this value of type `i64`
+struct R { a: u8 }
+fn far() -> i64 { return 300; }
+fn low() -> i64 { return 0 - 5; }
+fn small() -> u8 { return 200; }
+fn signed() -> i8 { return 0 - 5; }
+fn main() -> i64 { let r = R { a: max(far(), 2) }; print(r.a); return 0; }
+
+=== max_element | refused E2001 | of type `u8` cannot hold this value of type `i64`
+fn far() -> i64 { return 300; }
+fn low() -> i64 { return 0 - 5; }
+fn small() -> u8 { return 200; }
+fn signed() -> i8 { return 0 - 5; }
+fn main() -> i64 { let v: array<u8> = [max(far(), 2)]; print(v[0]); return 0; }
+
+=== clamp_let | refused E2001 | of type `u8` cannot hold this value of type `i64`
+fn far() -> i64 { return 300; }
+fn low() -> i64 { return 0 - 5; }
+fn small() -> u8 { return 200; }
+fn signed() -> i8 { return 0 - 5; }
+fn main() -> i64 { let a: u8 = clamp(far(), 0, 400); print(a); return 0; }
+
+=== clamp_argument | refused E2001 | of type `u8` cannot hold this value of type `i64`
+fn as_wide(a: u8) -> i64 { return a as i64; }
+fn far() -> i64 { return 300; }
+fn low() -> i64 { return 0 - 5; }
+fn small() -> u8 { return 200; }
+fn signed() -> i8 { return 0 - 5; }
+fn main() -> i64 { print(as_wide(clamp(far(), 0, 400))); return 0; }
+
+=== clamp_result | refused E2001 | of type `u8` cannot hold this value of type `i64`
+fn cut() -> u8 { return clamp(far(), 0, 400); }
+fn far() -> i64 { return 300; }
+fn low() -> i64 { return 0 - 5; }
+fn small() -> u8 { return 200; }
+fn signed() -> i8 { return 0 - 5; }
+fn main() -> i64 { print(cut()); return 0; }
+
+=== clamp_field | refused E2001 | of type `u8` cannot hold this value of type `i64`
+struct R { a: u8 }
+fn far() -> i64 { return 300; }
+fn low() -> i64 { return 0 - 5; }
+fn small() -> u8 { return 200; }
+fn signed() -> i8 { return 0 - 5; }
+fn main() -> i64 { let r = R { a: clamp(far(), 0, 400) }; print(r.a); return 0; }
+
+=== clamp_element | refused E2001 | of type `u8` cannot hold this value of type `i64`
+fn far() -> i64 { return 300; }
+fn low() -> i64 { return 0 - 5; }
+fn small() -> u8 { return 200; }
+fn signed() -> i8 { return 0 - 5; }
+fn main() -> i64 { let v: array<u8> = [clamp(far(), 0, 400)]; print(v[0]); return 0; }
+
+=== pow_let | refused E2001 | of type `u8` cannot hold this value of type `i64`
+fn far() -> i64 { return 300; }
+fn low() -> i64 { return 0 - 5; }
+fn small() -> u8 { return 200; }
+fn signed() -> i8 { return 0 - 5; }
+fn main() -> i64 { let a: u8 = pow(far(), 2); print(a); return 0; }
+
+=== pow_argument | refused E2001 | of type `u8` cannot hold this value of type `i64`
+fn as_wide(a: u8) -> i64 { return a as i64; }
+fn far() -> i64 { return 300; }
+fn low() -> i64 { return 0 - 5; }
+fn small() -> u8 { return 200; }
+fn signed() -> i8 { return 0 - 5; }
+fn main() -> i64 { print(as_wide(pow(far(), 2))); return 0; }
+
+=== pow_result | refused E2001 | of type `u8` cannot hold this value of type `i64`
+fn cut() -> u8 { return pow(far(), 2); }
+fn far() -> i64 { return 300; }
+fn low() -> i64 { return 0 - 5; }
+fn small() -> u8 { return 200; }
+fn signed() -> i8 { return 0 - 5; }
+fn main() -> i64 { print(cut()); return 0; }
+
+=== pow_field | refused E2001 | of type `u8` cannot hold this value of type `i64`
+struct R { a: u8 }
+fn far() -> i64 { return 300; }
+fn low() -> i64 { return 0 - 5; }
+fn small() -> u8 { return 200; }
+fn signed() -> i8 { return 0 - 5; }
+fn main() -> i64 { let r = R { a: pow(far(), 2) }; print(r.a); return 0; }
+
+=== pow_element | refused E2001 | of type `u8` cannot hold this value of type `i64`
+fn far() -> i64 { return 300; }
+fn low() -> i64 { return 0 - 5; }
+fn small() -> u8 { return 200; }
+fn signed() -> i8 { return 0 - 5; }
+fn main() -> i64 { let v: array<u8> = [pow(far(), 2)]; print(v[0]); return 0; }
+
+=== gcd_let | refused E2001 | of type `u8` cannot hold this value of type `i64`
+fn far() -> i64 { return 300; }
+fn low() -> i64 { return 0 - 5; }
+fn small() -> u8 { return 200; }
+fn signed() -> i8 { return 0 - 5; }
+fn main() -> i64 { let a: u8 = gcd(far(), 600); print(a); return 0; }
+
+=== gcd_argument | refused E2001 | of type `u8` cannot hold this value of type `i64`
+fn as_wide(a: u8) -> i64 { return a as i64; }
+fn far() -> i64 { return 300; }
+fn low() -> i64 { return 0 - 5; }
+fn small() -> u8 { return 200; }
+fn signed() -> i8 { return 0 - 5; }
+fn main() -> i64 { print(as_wide(gcd(far(), 600))); return 0; }
+
+=== gcd_result | refused E2001 | of type `u8` cannot hold this value of type `i64`
+fn cut() -> u8 { return gcd(far(), 600); }
+fn far() -> i64 { return 300; }
+fn low() -> i64 { return 0 - 5; }
+fn small() -> u8 { return 200; }
+fn signed() -> i8 { return 0 - 5; }
+fn main() -> i64 { print(cut()); return 0; }
+
+=== gcd_field | refused E2001 | of type `u8` cannot hold this value of type `i64`
+struct R { a: u8 }
+fn far() -> i64 { return 300; }
+fn low() -> i64 { return 0 - 5; }
+fn small() -> u8 { return 200; }
+fn signed() -> i8 { return 0 - 5; }
+fn main() -> i64 { let r = R { a: gcd(far(), 600) }; print(r.a); return 0; }
+
+=== gcd_element | refused E2001 | of type `u8` cannot hold this value of type `i64`
+fn far() -> i64 { return 300; }
+fn low() -> i64 { return 0 - 5; }
+fn small() -> u8 { return 200; }
+fn signed() -> i8 { return 0 - 5; }
+fn main() -> i64 { let v: array<u8> = [gcd(far(), 600)]; print(v[0]); return 0; }
+
+=== max_in_i8 | refused E2001 | of type `i8` cannot hold this value of type `i64`
+fn far() -> i64 { return 300; }
+fn low() -> i64 { return 0 - 5; }
+fn small() -> u8 { return 200; }
+fn signed() -> i8 { return 0 - 5; }
+fn main() -> i64 { let a: i8 = max(far(), 2); print(a); return 0; }
+
+=== max_in_i16 | refused E2001 | of type `i16` cannot hold this value of type `i64`
+fn far() -> i64 { return 300; }
+fn low() -> i64 { return 0 - 5; }
+fn small() -> u8 { return 200; }
+fn signed() -> i8 { return 0 - 5; }
+fn main() -> i64 { let a: i16 = max(far(), 2); print(a); return 0; }
+
+=== max_in_u16 | refused E2001 | of type `u16` cannot hold this value of type `i64`
+fn far() -> i64 { return 300; }
+fn low() -> i64 { return 0 - 5; }
+fn small() -> u8 { return 200; }
+fn signed() -> i8 { return 0 - 5; }
+fn main() -> i64 { let a: u16 = max(far(), 2); print(a); return 0; }
+
+=== max_in_i32 | refused E2004 | loses data for `a`
+fn far() -> i64 { return 300; }
+fn low() -> i64 { return 0 - 5; }
+fn small() -> u8 { return 200; }
+fn signed() -> i8 { return 0 - 5; }
+fn main() -> i64 { let a: i32 = max(far(), 2); print(a); return 0; }
+
+=== max_in_u32 | refused E2004 | loses data for `a`
+fn far() -> i64 { return 300; }
+fn low() -> i64 { return 0 - 5; }
+fn small() -> u8 { return 200; }
+fn signed() -> i8 { return 0 - 5; }
+fn main() -> i64 { let a: u32 = max(far(), 2); print(a); return 0; }
+
+=== max_stored | refused E2001 | of type `u8` cannot hold this value of type `i64`
+fn far() -> i64 { return 300; }
+fn low() -> i64 { return 0 - 5; }
+fn small() -> u8 { return 200; }
+fn signed() -> i8 { return 0 - 5; }
+fn main() -> i64 { let mut a: u8 = 1; a = max(far(), 2); print(a); return 0; }
+
+=== max_pushed | refused E2001 | of type `u8` cannot hold this value of type `i64`
+fn far() -> i64 { return 300; }
+fn low() -> i64 { return 0 - 5; }
+fn small() -> u8 { return 200; }
+fn signed() -> i8 { return 0 - 5; }
+fn main() -> i64 { let mut v: array<u8> = []; v.push(max(far(), 2)); print(v[0]); return 0; }
+
+=== max_in_a_sum | refused E2001 | of type `u8` cannot hold this value of type `i64`
+fn far() -> i64 { return 300; }
+fn low() -> i64 { return 0 - 5; }
+fn small() -> u8 { return 200; }
+fn signed() -> i8 { return 0 - 5; }
+fn main() -> i64 { let a: u8 = max(far(), 2) + 1; print(a); return 0; }
+
+=== max_on_one_way | refused E2001 | of type `u8` cannot hold this value of type `i64`
+fn far() -> i64 { return 300; }
+fn low() -> i64 { return 0 - 5; }
+fn small() -> u8 { return 200; }
+fn signed() -> i8 { return 0 - 5; }
+fn main() -> i64 { let a: u8 = if far() > 1 { max(far(), 2) } else { 1 }; print(a); return 0; }
+
+=== a_written_number_that_does_not_fit | refused E2001 | of type `u8` cannot hold this value of type `i64`
+fn far() -> i64 { return 300; }
+fn low() -> i64 { return 0 - 5; }
+fn small() -> u8 { return 200; }
+fn signed() -> i8 { return 0 - 5; }
+fn main() -> i64 { let a: u8 = max(small(), 300); print(a); return 0; }
+
+=== a_negative_number_beside_a_u8 | refused E2001 | of type `u8` cannot hold this value of type `i64`
+fn far() -> i64 { return 300; }
+fn low() -> i64 { return 0 - 5; }
+fn small() -> u8 { return 200; }
+fn signed() -> i8 { return 0 - 5; }
+fn main() -> i64 { let a: u8 = min(small(), -1); print(a); return 0; }
+
+=== an_i8_in_a_u8 | refused E2001 | of type `u8` cannot hold this value of type `i64`
+fn far() -> i64 { return 300; }
+fn low() -> i64 { return 0 - 5; }
+fn small() -> u8 { return 200; }
+fn signed() -> i8 { return 0 - 5; }
+fn main() -> i64 { let a: u8 = max(signed(), 2); print(a); return 0; }
+
+=== a_power_of_a_small_integer | refused E2001 | of type `u8` cannot hold this value of type `i64`
+fn far() -> i64 { return 300; }
+fn low() -> i64 { return 0 - 5; }
+fn small() -> u8 { return 200; }
+fn signed() -> i8 { return 0 - 5; }
+fn main() -> i64 { let a: u8 = pow(small(), 3); print(a); return 0; }
+
+=== a_power_of_written_numbers_that_does_not_fit | refused E2001 | of type `u8` cannot hold this value of type `i64`
+fn far() -> i64 { return 300; }
+fn low() -> i64 { return 0 - 5; }
+fn small() -> u8 { return 200; }
+fn signed() -> i8 { return 0 - 5; }
+fn main() -> i64 { let a: u8 = pow(2, 9); print(a); return 0; }
+
+=== min_in_a_u64 | warned sign_change | of type `u64`
+fn far() -> i64 { return 300; }
+fn low() -> i64 { return 0 - 5; }
+fn small() -> u8 { return 200; }
+fn signed() -> i8 { return 0 - 5; }
+fn main() -> i64 { let a: u64 = min(low(), 3); print(a); return 0; }
+
+=== max_through_a_name | warned narrowing | of type `u8`
+fn far() -> i64 { return 300; }
+fn low() -> i64 { return 0 - 5; }
+fn small() -> u8 { return 200; }
+fn signed() -> i8 { return 0 - 5; }
+fn main() -> i64 { let z = max(far(), 2); let a: u8 = z; print(a); return 0; }
+
+=== written_numbers | prints 3 2 7 5 1 128
+fn far() -> i64 { return 300; }
+fn low() -> i64 { return 0 - 5; }
+fn small() -> u8 { return 200; }
+fn signed() -> i8 { return 0 - 5; }
+fn main() -> i64 { let a: u8 = max(3, 2); let b: u8 = min(3, 2); let c: u8 = clamp(9, 1, 7); let d: u8 = abs(-5); let e: u8 = gcd(3, 2); let f: u8 = pow(2, 7); print(a); print(b); print(c); print(d); print(e); print(f); return 0; }
+
+=== small_integers | prints 200 2 100 -5 5 40
+fn far() -> i64 { return 300; }
+fn low() -> i64 { return 0 - 5; }
+fn small() -> u8 { return 200; }
+fn signed() -> i8 { return 0 - 5; }
+fn main() -> i64 { let a: u8 = max(small(), 2); let b: u8 = min(small(), 2); let c: u8 = clamp(small(), 1, 100); let d: i8 = min(signed(), 2); let e: i16 = abs(signed()); let f: u8 = gcd(small(), 40 as u8); print(a); print(b); print(c); print(d); print(e); print(f); return 0; }
+
+=== a_small_integer_through_a_name | silent narrowing
+fn far() -> i64 { return 300; }
+fn low() -> i64 { return 0 - 5; }
+fn small() -> u8 { return 200; }
+fn signed() -> i8 { return 0 - 5; }
+fn main() -> i64 { let z = max(small(), 2); let a: u8 = z; print(a); return 0; }
+
+=== a_cast | prints 44 44
+fn far() -> i64 { return 300; }
+fn low() -> i64 { return 0 - 5; }
+fn small() -> u8 { return 200; }
+fn signed() -> i8 { return 0 - 5; }
+fn main() -> i64 { let a: u8 = max(far(), 2) as u8; let v: array<u8> = [max(far(), 2) as u8]; print(a); print(v[0]); return 0; }
+
+=== an_i64_and_a_sum | prints 300 40200 400
+fn far() -> i64 { return 300; }
+fn low() -> i64 { return 0 - 5; }
+fn small() -> u8 { return 200; }
+fn signed() -> i8 { return 0 - 5; }
+fn main() -> i64 { let a: i64 = max(far(), 2); print(a); print(small() + pow(small(), 2)); print(small() + max(small(), 100)); return 0; }
+
+=== floats | prints 1
+fn main() -> i64 { let a: f64 = max(1.5, 2.5); let b: f64 = min(1.5, 2.5); if a == 2.5 && b == 1.5 { print(1); } return 0; }
+
+=== an_own_function | prints 7
+fn max(a: i64, b: i64) -> u8 { return 7; }
+fn far() -> i64 { return 300; }
+fn low() -> i64 { return 0 - 5; }
+fn small() -> u8 { return 200; }
+fn signed() -> i8 { return 0 - 5; }
+fn main() -> i64 { let a: u8 = max(far(), 2); print(a); return 0; }

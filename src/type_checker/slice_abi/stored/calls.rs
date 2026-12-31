@@ -227,6 +227,11 @@ impl Stores<'_> {
         if let Some(word) = unsigned_element(types.first().filter(|_| get || push)) {
             return if get { word } else { types.swap_remove(0) };
         }
+        if !hidden && !known {
+            if let Some(number) = self.number_result(callee, (args, &types), want) {
+                return number;
+            }
+        }
         match (callee, &types[..]) {
             ("Some" | "Ok" | "Err", [part]) => sum(callee, part),
             _ => instance(ret, &params, &types, self.fields),
