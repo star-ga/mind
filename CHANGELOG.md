@@ -30,6 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The files of a release stand in one list, `.github/release-files.tsv`.** `python3 scripts/check_release_gating.py --files <folder>` is red when one file is missing, is empty or does not match its `.sha256` file.
 - **The semantic profile has a version.** The head of `docs/semantic-profile.tsv` holds a number and the hash of the cells. `python3 scripts/semantic_profile.py --write` gives the next number when a cell changed, and `--check` is red when a cell changed and the number did not. `std.detmath` and `std.string` read `works` on MLIR x86-64 in it.
 - **Each system of a release compares the `trace_hash` of one table of programs.** It compiles each program with its own `mindc`; one changed byte in one body is red.
+- **A field of a record is read directly from an element of a list or of a map:** `v[0].x` after a `push` and of a parameter, `all()[0].x`, `v.pop().x`, `m.get(1).x` and `h.v[0].x` build and give the field. 0.10.8 refused them (E6009) and needed a name between, `let p: P = v[0];`. The native back end builds them too, but for the map.
 
 **The standard library**
 
@@ -119,6 +120,7 @@ A right call of these functions gives another answer than in 0.10.8.
 - An argument of `S.k(x)`, a call on the name of a type, that is a text, or a constant that its parameter does not hold (E2001). Write a value of the type of the parameter.
 - A written number in the place of a text or a record where a line reads it: `let s: String = 5;` (E2001). Write the text or the record; `0` stays, it is the null.
 - A record of another type in the place of a record, where a line surely uses a field that it misreads: with `struct A { x: i64 }` and `struct B { y: f64, x: i64 }`, `let a: A = B { y: 7.5, x: 4 }; let n: i64 = a.x; return n;` (E2001). 0.10.8 gave another value there. Write `A { x: 4 }`.
+- Two records of one name with another field order, where a third module reads one of them: with `struct P { y: i64, x: i64 }` in main.mind and `pub type P = Q;` for a `Q { x, y }` in kc.mind, `kz.apart(P { x: 10, y: 20 })` is refused where kz.mind reads `p.x` of the `P` of kc.mind (E2001). 0.10.8 gave kz.mind the layout of the record of main.mind: it read that record right, 1020, and a value of kc.mind wrong, 2010. Write the record of the other module, `kc.P { x: 10, y: 20 }`.
 - A record that is written new at a lookup of a map, `m.get(P { x: 1 })` (E2001): no map holds it.
 - A `fn main` whose result is no number (E2001).
 - A struct compared with a written number other than 0 and -1: `p == 1` (E2004). Compare a field.
@@ -217,7 +219,7 @@ These forms build with a warning. They keep the value that they have in 0.10.8 w
 - **A written number that its type does not hold.** `let a: u8 = 300;` is 44, and `u + 1000` is 237 with a `u8` of 5. From 0.11 on it is refused (E2408). Write `300 as u8` for the low bits, or `(u as i64) + 1000` for the whole number.
 - **A constant without a written type whose value its place does not hold.** `const BIG = 300; let a: u8 = BIG;` is 44. From 0.11 on it is refused (E2001). Write `BIG as u8` for the low bits.
 - **The value of a function without a result type, where the function shows that it is no `i64`:** `fn raw(x: u8) { x }`. A call reads an `i64`, with the warning `value_change`. From 0.11 on the call is refused (E2001). Write `fn raw(x: u8) -> u8`.
-- **A record of another layout where no line surely misreads a field, and a number or a value of another enum at a place that no line reads.** They build with a warning. From 0.11 on they are refused (E2001). Write each field: `A { x: b.x }`.
+- **A record of another layout where no line surely misreads a field, and a number or a value of another enum at a place that no line reads.** They build with a warning. From 0.11 on they are refused (E2001). Write each field, `A { x: b.x }`, or the cast `b as A` where the record begins with the fields of `A`.
 - **A map or a set with a record, a tuple or a list as its key, and a whole number as a key where the keys are floats.** It builds with a warning. From 0.11 on it is refused.
 - **`fn main` with a parameter other than `argc: i64, argv: i64`.** It builds with a warning (`narrowing`). From 0.11 on it is refused. Write `fn main() -> i64`, or `fn main(argc: i64, argv: i64) -> i64` for the arguments of the program.
 - **A call that gives a lent variable a new value which the caller does not see.** It builds with a warning. From 0.11 on it is refused (E2402).
