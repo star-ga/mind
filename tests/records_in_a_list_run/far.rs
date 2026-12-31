@@ -6,7 +6,8 @@
 
 use super::assert_right;
 use super::common::project_parity::{
-    Modules, assert_build, assert_refused, assert_unread_element, assert_wrong_layout, check,
+    Modules, assert_build, assert_refused, assert_unread_element, assert_unread_own,
+    assert_wrong_layout, check,
 };
 
 /// `Q` has the fields of `P` at other places, `T` has a text in the place of a number, `S` has one
@@ -36,8 +37,8 @@ pub(super) fn own_records(program: &str) -> String {
 
 /// The lines of another file are not followed. A record that they make has the layout of the place,
 /// or the program gets a warning that names both types. `v[i].x`, `v.pop().x` and `m.get(1).x` read
-/// a field of an element that has no name. 0.10.8 refused such a read, and beside such a record it
-/// stays refused, whatever list it is of. What 0.10.8 built is built.
+/// a field of an element that has no name. 0.10.8 refused such a read, and it stays refused with the
+/// record of its place too. What 0.10.8 built is built.
 #[test]
 fn a_record_of_another_file_has_the_layout_of_its_place() {
     let own = "import far;\nstruct P { x: i64, y: i64 }\nstruct H { p: P }\n\
@@ -101,12 +102,15 @@ fn a_record_of_another_file_has_the_layout_of_its_place() {
         let not_run = ["map<", ".pop()", "far.s()", "far.t()"];
         let value = (!not_run.iter().any(|part| body.contains(part))).then_some(10);
         assert_unread_element(&name, &score(body), FAR, value);
-        // No build reads the element of `w[0][0]`, whatever record it is.
-        if !body.contains("w[0][0]") {
-            let right = if body.contains(".y") { 20 } else { 10 };
-            let own = own_records(&score(body));
-            assert_right(&format!("{name}_own"), &own, FAR, right, false);
-        }
+        let own_not_run = ["map<", ".pop()"].iter().any(|part| body.contains(part));
+        let right = if body.contains(".y") { 20 } else { 10 };
+        let own = own_records(&score(body));
+        assert_unread_own(
+            &format!("{name}_own"),
+            &own,
+            FAR,
+            (!own_not_run).then_some(right),
+        );
     }
     let set = "fn set(v: array<P>) -> i64 { v.push(far.q()); return 0; }\n";
     let parameter = score("let v: array<P> = []; set(v); return v[0].x;") + set;
@@ -191,7 +195,11 @@ fn a_record_of_another_file_has_the_layout_of_its_place() {
         for word in words.iter().chain(&["refused from 0.11 on"]) {
             assert!(log.contains(word), "{name}: {word}\n{log}");
         }
-        assert_build(&stem, &program, FAR, value);
+        match name {
+            // A read of an element that has no name, as above.
+            "longer_push" | "beside" => assert_unread_element(&stem, &program, FAR, Some(value)),
+            _ => assert_build(&stem, &program, FAR, value),
+        }
     }
     // The other file reads a moved field of the record of this one.
     for (name, body) in [
@@ -211,14 +219,12 @@ fn a_record_of_another_file_has_the_layout_of_its_place() {
     assert_unread_element("far_other_file", &program, modules, Some(10));
     for (name, body) in [
         ("the_same", "let p: far.Q = far.q(); return p.x;"),
-        (
-            "the_same_alias",
-            "let v: array<far.Q> = far.list(); return v[0].x;",
-        ),
         ("the_cast", "let p: P = far.l() as P; return p.x;"),
     ] {
         assert_right(&format!("far_{name}"), &score(body), FAR, 10, false);
     }
+    let alias = score("let v: array<far.Q> = far.list(); return v[0].x;");
+    assert_unread_own("far_the_same_alias", &alias, FAR, Some(10));
 }
 
 /// A program keeps several kinds of a record as the short record that they begin with. It reads the

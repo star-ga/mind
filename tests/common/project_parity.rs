@@ -231,15 +231,26 @@ fn assert_no_build(stem: &str, main: &str, modules: Modules, code: &str) {
 /// another layout: `mindc check` warns, and each build refuses the read. `mindc test` reads a field
 /// by its name and gives `value`; `None` where it does not run the program.
 pub fn assert_unread_element(stem: &str, main: &str, modules: Modules, value: Option<i64>) {
+    assert_unread(stem, main, modules, value, true);
+}
+
+/// The same read with the record of its place: no warning, and each build refuses it too, because
+/// release 0.10.8 did not know the record of that element.
+pub fn assert_unread_own(stem: &str, main: &str, modules: Modules, value: Option<i64>) {
+    assert_unread(stem, main, modules, value, false);
+}
+
+fn assert_unread(stem: &str, main: &str, modules: Modules, value: Option<i64>, warned: bool) {
+    let later = "refused from 0.11 on";
     let (status, log) = check(&format!("{stem}_check"), main, modules);
     assert_eq!(status, 0, "{stem}: {log}");
-    assert!(log.contains("refused from 0.11 on"), "{stem}: {log}");
+    assert_eq!(log.contains(later), warned, "{stem}: {log}");
     assert_refused(stem, main, modules, &["E6009"]);
     assert_no_image(stem, main, modules);
     if let Some(value) = value {
         let (ok, log) = eval_passes(stem, main, modules, value);
         assert!(ok, "{stem}: mindc test must give {value}\n{log}");
-        assert!(log.contains("refused from 0.11 on"), "{stem}:\n{log}");
+        assert_eq!(log.contains(later), warned, "{stem}:\n{log}");
     }
 }
 

@@ -2,11 +2,10 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 
-//! What release 0.10.8 knew of the elements of a list. A program in which a record stands at the
-//! place of one with another layout gets a warning. Release 0.10.8 refused such a program where it
-//! did not know the record of an element, and a read that is new since then can give the word of
-//! another field. So the lowering of such a program knows no more than release 0.10.8 did, and
-//! refuses the same reads.
+//! What release 0.10.8 knew of the elements of a list. A record of another layout can come into a
+//! list on more ways than the check can follow, and there a read that is new since then gives the
+//! word of another field. So the lowering knows no more than release 0.10.8 did, and refuses the
+//! same reads.
 
 use std::cell::Cell;
 
@@ -72,9 +71,11 @@ pub(crate) fn is_unseen(node: &Node) -> bool {
 /// Holds the switch for the lowering of one module.
 pub(crate) struct Guard(bool);
 
-/// Take over what [`note`] says until the guard is dropped.
+/// Know only what release 0.10.8 knew until the guard is dropped, whatever [`note`] says: a record
+/// can come into a list on more ways than the check can follow.
 pub(crate) fn enter() -> Guard {
-    Guard(ON.replace(NOTED.take()))
+    NOTED.take();
+    Guard(ON.replace(true))
 }
 
 impl Drop for Guard {

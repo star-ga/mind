@@ -32,6 +32,16 @@ fn holds(rows: &[(&str, &str)]) {
     }
 }
 
+/// Release 0.10.8 did not know the record that the call gives, and no build reads it.
+fn unread(name: &str, body: &str) {
+    assert_refused(
+        &format!("map_types_{name}"),
+        &program(body),
+        &[],
+        &["E6009"],
+    );
+}
+
 fn refused(rows: &[(&str, &str)], needle: &str) {
     for (name, body) in rows {
         let stem = format!("map_types_no_{name}");
@@ -211,7 +221,9 @@ fn a_text_or_a_record_that_a_map_gives_is_no_number() {
         ),
         (
             "record_loop",
-            &format!("{recs}\n for v in m.values() {{ t += v.x; }}\n return t - 4;"),
+            &format!(
+                "{recs}\n for k in m.keys() {{ let v: A = m.get(k); t += v.x; }}\n return t - 4;"
+            ),
         ),
         (
             "into_a_list",
@@ -225,6 +237,10 @@ fn a_text_or_a_record_that_a_map_gives_is_no_number() {
             "let m: map<i64, A> = {};\n if m.contains_key(1) == 0 { return 1; }\n return 0;",
         ),
     ]);
+    unread(
+        "record_values",
+        &format!("{recs}\n for v in m.values() {{ t += v.x; }}\n return t - 4;"),
+    );
 }
 
 #[test]
@@ -253,9 +269,14 @@ fn a_record_of_another_name_is_another_type() {
         (
             "own_record",
             "let mut m: map<i64, B> = {};\n m.insert(1, B { y: 1, z: 2 });\n \
-             let b: B = m.get_or(1, B { y: 7, z: 8 });\n return of_b(m) * b.y;",
+             let b: B = m.get(1);\n return of_b(m) * b.y;",
         ),
     ]);
+    unread(
+        "own_default",
+        "let mut m: map<i64, B> = {};\n m.insert(1, B { y: 1, z: 2 });\n \
+         let b: B = m.get_or(1, B { y: 7, z: 8 });\n return of_b(m) * b.y;",
+    );
 }
 
 #[test]

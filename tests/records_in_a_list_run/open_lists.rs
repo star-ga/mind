@@ -3,19 +3,25 @@
 // Part of the MIND project (Machine Intelligence Native Design).
 
 //! A list or a map whose type says no element, `vec_new()`, `[]`, `Vec`, at a place of a list of
-//! records. A new one holds what the program stores in it. Release 0.10.8 refused each read here.
+//! records. Release 0.10.8 refused each read here, whatever record the program stores, and each build
+//! still does.
 
 use super::assert_right;
-use super::common::project_parity::{assert_refused, assert_unread_element};
+use super::common::project_parity::{assert_refused, assert_unread_element, assert_unread_own};
 use super::far::FAR;
 
 const HEAD: &str = "import std.vec;\nimport std.map;\nimport far;\nstruct P { x: i64, y: i64 }\n\
-    struct All { v: array<P> }\nfn two() -> i64 { return 2; }\n\
-    fn take(v: array<P>) -> i64 { return v[0].x; }\nfn look(m: map<i64, P>) -> i64 { return m.get(1).x; }\n";
+    struct All { v: array<P> }\nfn two() -> i64 { return 2; }\n";
 const OWN: &str = "P { x: 10, y: 20 }";
 
 /// Functions that a program gets when it calls them; `REC` and `LIT` are the record and its value.
+/// The first two read a field of an element that has no name.
 const CALLED: &[(&str, &str)] = &[
+    ("take(", "fn take(v: array<P>) -> i64 { return v[0].x; }\n"),
+    (
+        "look(",
+        "fn look(m: map<i64, P>) -> i64 { return m.get(1).x; }\n",
+    ),
     ("list()", "fn list() -> array<REC> { return [LIT]; }\n"),
     (
         "maps()",
@@ -45,8 +51,7 @@ fn tested(body: &str) -> Option<i64> {
     (!not_run.iter().any(|part| body.contains(part))).then_some(10)
 }
 
-/// The record of the place gives its value without a word. The other one gives a warning, and no
-/// line reads it.
+/// The record of the place gets no word, the other one gets a warning, and no build reads either.
 const STORED: &[(&str, &str)] = &[
     (
         "call",
@@ -92,11 +97,12 @@ const EMPTY: &[(&str, &str)] = &[
     ),
 ];
 
-/// The head builds with each function that a row calls, so a refusal comes from the line of its row.
+/// The head builds with each function that a row calls and that reads no element, so a refusal comes
+/// from the read of its row.
 #[test]
 fn the_heads_of_these_programs_build() {
     for (record, value) in [("P", OWN), ("far.Q", "far.q()")] {
-        for (call, _) in CALLED {
+        for (call, _) in &CALLED[2..] {
             let body = format!("return 10; // {call}\n");
             let stem = format!("head_{}_{record}", call.trim_end_matches(['(', ')']));
             assert_right(&stem, &program(&body, (record, value)), FAR, 10, false);
@@ -105,10 +111,10 @@ fn the_heads_of_these_programs_build() {
 }
 
 #[test]
-fn a_new_list_holds_the_records_that_the_program_stores_in_it() {
+fn a_new_list_is_read_by_no_new_line() {
     for (name, body) in STORED {
         let (stem, right) = (format!("stored_{name}"), program(body, ("P", OWN)));
-        assert_right(&stem, &right, FAR, 10, false);
+        assert_unread_own(&stem, &right, FAR, tested(body));
         let other = program(body, ("far.Q", "far.q()"));
         assert_unread_element(&format!("{stem}_other"), &other, FAR, tested(body));
     }
@@ -118,7 +124,7 @@ fn a_new_list_holds_the_records_that_the_program_stores_in_it() {
 fn an_empty_list_on_one_path_hides_no_record() {
     for (name, body) in EMPTY {
         let (stem, right) = (format!("empty_{name}"), program(body, ("P", OWN)));
-        assert_right(&stem, &right, FAR, 10, false);
+        assert_unread_own(&stem, &right, FAR, tested(body));
         let other = program(body, ("far.Q", "far.q()"));
         assert_unread_element(&format!("{stem}_other"), &other, FAR, tested(body));
     }

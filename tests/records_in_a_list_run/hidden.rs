@@ -3,11 +3,13 @@
 // Part of the MIND project (Machine Intelligence Native Design).
 
 //! The hidden ways of a record of another layout into a list: behind a number, by a second value of
-//! a name, through a type parameter. Release 0.10.8 refused each read here.
+//! a name, through a type parameter. Release 0.10.8 refused each read here, with the record of its
+//! place too, and each build still does.
 
 use super::assert_right;
 use super::common::project_parity::{
-    assert_build, assert_refused, assert_unread_element, assert_wrong_layout, eval_passes,
+    assert_build, assert_refused, assert_unread_element, assert_unread_own, assert_wrong_layout,
+    eval_passes,
 };
 use super::far::{FAR, own_records};
 
@@ -38,14 +40,10 @@ fn the_heads_of_these_programs_build() {
     assert_right("head_plain", &format!("{OWN}{PLAIN}{body}"), FAR, 10, true);
 }
 
-/// The same program with the record of its place is read, on both engines.
-fn assert_own_is_read(stem: &str, body: &str) {
+/// The same program with the record of its place: `mindc test` reads it, and no build does.
+fn assert_own_is_unread(stem: &str, body: &str) {
     let own = own_records(&score(body));
-    assert_right(&format!("{stem}_own"), &own, FAR, 10, false);
-    if tested(body).is_some() {
-        let (ok, log) = eval_passes(&format!("{stem}_own"), &own, FAR, 10);
-        assert!(ok, "{stem}: mindc test must give 10\n{log}");
-    }
+    assert_unread_own(&format!("{stem}_own"), &own, FAR, tested(body));
 }
 
 /// `mindc test` runs no map and no `pop`.
@@ -148,7 +146,7 @@ fn a_later_value_of_a_name_has_the_record_of_the_first() {
         assert_unread_element(&format!("later_{name}"), &score(body), FAR, tested(body));
         // No build reads the record in a tuple or in an option of a name with two values.
         if !["tuple", "option"].contains(&name) {
-            assert_own_is_read(&format!("later_{name}"), body);
+            assert_own_is_unread(&format!("later_{name}"), body);
         }
     }
     // Release 0.10.8 built no list of a later `[]`, whatever line reads it.
@@ -164,7 +162,7 @@ fn a_later_value_of_a_name_has_the_record_of_the_first() {
         assert_refused(&format!("emptied_{name}"), &program, FAR, &["error"]);
     }
     let own = "let mut u = all(); u = []; u.push(P { x: 10, y: 20 }); return u[0].x;";
-    assert_build("later_emptied_own", &score(own), FAR, 10);
+    assert_unread_own("later_emptied_own", &score(own), FAR, Some(10));
 }
 
 #[test]
@@ -179,7 +177,7 @@ fn a_type_parameter_hides_no_record() {
         assert_unread_element(&format!("generic_{name}"), &score(body), FAR, tested(body));
         // No build knows the type parameter of a call with a list that another call gives.
         if name != "list" {
-            assert_own_is_read(&format!("generic_{name}"), body);
+            assert_own_is_unread(&format!("generic_{name}"), body);
         }
     }
 }

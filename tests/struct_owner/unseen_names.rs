@@ -6,8 +6,8 @@
 //! record of a value is known, or the program is refused with the way to write it.
 
 use crate::common::project_parity::{
-    Modules, Outcome, assert_both, assert_unread_element, build_outcome, can_build, check,
-    eval_passes,
+    Modules, Outcome, assert_both, assert_unread_element, assert_unread_own, build_outcome,
+    can_build, check, eval_passes,
 };
 
 /// The program builds and gives `want`, or for `None` it is refused with E2001 and each of `says`.
@@ -54,7 +54,8 @@ fn ka(head: &str, name: &str) -> String {
     format!("{head}pub struct R {{ n: i64, v: {name} }}\npub enum E {{ V(array<{name}>), N }}\n")
 }
 
-/// Read the field and the payload of `ka` in a module with its own record `name`.
+/// Read the field and the payload of `ka` in a module with its own record `name`. A build reads no
+/// element of the list in the payload, as release 0.10.8.
 fn reads(
     stem: &str,
     name: &str,
@@ -76,7 +77,11 @@ fn reads(
             "import ka;\nimport kz;\nstruct {name} {{ x: i64, y: i64 }}\n\
              fn score() -> i64 {{ {read} }}\n"
         );
-        row(&format!("{stem}_{place}"), &main, &modules, want, says);
+        let stem = format!("{stem}_{place}");
+        match (place, want) {
+            ("payload", Some(x)) => assert_unread_own(&stem, &main, &modules, Some(x.into())),
+            _ => row(&stem, &main, &modules, want, says),
+        }
     }
 }
 
@@ -202,6 +207,7 @@ fn a_list_without_a_written_type_keeps_one_record() {
             // `push` on one.
             match (of, name) {
                 ("other", "inner") => assert_unread_element(&stem, &main, modules, None),
+                ("own", "inner") => assert_unread_own(&stem, &main, modules, None),
                 ("other", _) => warned(&stem, &main, modules, 20),
                 _ => row(&stem, &main, modules, want, says),
             }

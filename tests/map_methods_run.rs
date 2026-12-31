@@ -101,7 +101,7 @@ fn each_method_gives_its_type() {
         (
             "records",
             "let mut m: map<i64, P> = {};\n m.insert(1, P { x: 1 });\n let mut p: P = m.get(1);\n \
-             p.x = 7;\n let mut s: i64 = 0;\n for v in m.values() { s += v.x; }\n \
+             p.x = 7;\n let mut s: i64 = 0;\n for k in m.keys() { let v: P = m.get(k); s += v.x; }\n \
              if s == 7 { return 1; }\n return 0;",
         ),
         (

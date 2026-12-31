@@ -2,7 +2,7 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 
-//! A new map `{}` whose type nobody writes takes no value.
+//! A new map `{}` whose type nobody writes takes no value, and a map of records gives no list of them.
 
 use crate::common::project_parity::{assert_build, assert_refused};
 
@@ -79,4 +79,32 @@ fn a_new_map_takes_no_value_before_its_type_is_written() {
         let program = format!("{NEW_MAP}fn score() -> i64 {{ let mut m = {{}}; {body} }}\n");
         assert_refused(&format!("new_map_{name}"), &program, &[], &["E6009"]);
     }
+}
+
+/// A record of another layout can come into a map on more ways than the check can follow, so no build
+/// gives a list of its records. Release 0.10.8 refused these lines, and the way over the keys builds.
+#[test]
+fn a_map_of_records_gives_no_list_of_them() {
+    let program = |body: &str| {
+        format!(
+            "{NEW_MAP}fn score() -> i64 {{ let mut m: map<i64, P> = {{}}; \
+             m.insert(1, P {{ x: 10, y: 20 }}); {body} }}\n"
+        )
+    };
+    for (name, body) in [
+        (
+            "loop",
+            "let mut s: i64 = 0; for v in m.values() { s += v.x; } return s;",
+        ),
+        ("length", "return m.values().len() + 9;"),
+    ] {
+        assert_refused(
+            &format!("record_values_{name}"),
+            &program(body),
+            &[],
+            &["E6009"],
+        );
+    }
+    let keys = "let mut s: i64 = 0; for k in m.keys() { let v: P = m.get(k); s += v.x; } return s;";
+    assert_build("record_values_keys", &program(keys), &[], 10);
 }

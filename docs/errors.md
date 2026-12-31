@@ -413,10 +413,13 @@ result, an element, a payload, a `let` with a written type and an assignment. Th
 name of the type decides, also in a list, a map, an `Option` and a list of lists.
 Another layout, a field of `A` with another kind, width or sign, at another place or missing, is
 `E2001` where a line that surely runs uses it, and else the warning `narrowing` until 0.11.
-Beside that warning, the build refuses a field of an element without a name (`v[i].a`, `v.pop().a`,
-`m.get(k).a`) with `E6009`, whatever list it reads, as release 0.10.8 did: such a line can give a
-wrong value. `mindc check` prints the warning and does not see that read. `let e: A = v[i];` and
-`for e in v` over a list with a written type give a name.
+The build takes an element without a name, `v[i].a`, `v[i].a = x` and `v[i].f()`, where a `let` writes
+the list out. For a parameter, a result, a field, a list that starts empty, and a list with a written
+type behind a `push` it is `E6009`, as in release 0.10.8, and so are `v.pop().a`, `m.get(k).a`,
+`m.get_or(k, x)` and `m.values()` of a map of records: a record of another layout can come into such a
+list on more ways than the check follows. `mindc check` does not see that line. A name is read:
+`let e: A = v[i];` for an `array<A>`, `let e: A = vec_get(v, i) as A;` for a `Vec<A>`, `for e in v`
+for both, and `for k in m.keys() { let e: A = m.get(k); }` for a map.
 It is `E2001` too where a line reads a field of one of two records of one name: a module writes the
 name of a record that two imported modules have, or that of your record without declaring one.
 `mindc test` reads a field by its name: it gives the right value, with the warning `narrowing`.

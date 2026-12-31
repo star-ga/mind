@@ -191,8 +191,9 @@ pub fn fb(x: i64) -> i64 {
 }
 
 /// The records of a far module `ka`, beside a `P` of the reader or of `kb` with the fields in
-/// another order. `READ` reads `x` of the first record `w[0]`. Each program gives the right value
-/// or is refused by name, and the ways in `MUST_BUILD` build.
+/// another order. `READ` reads `x` of the first record `w[0]`. The programs in `BUILT` give the
+/// right value, and each other one is refused with E6009. Release 0.10.8 refused the same ones,
+/// and read another field in three of the six.
 #[test]
 fn a_record_of_another_module_keeps_its_layout() {
     if !can_build() {
@@ -237,13 +238,9 @@ fn a_record_of_another_module_keeps_its_layout() {
         ("one_record", "match ka.e(6) { ka.E::One(w) => { if w.x == 10 { return 1; } } _ => {} }"),
         ("map_value", "let z = ka.m(); let q = z.get(1); if q.x == 10 { return 1; }"),
     ];
-    const MUST_BUILD: &[&str] = &[
-        "payload",
-        "named_payload",
-        "alias",
-        "field",
-        "result",
-        "map",
+    #[rustfmt::skip]
+    const BUILT: &[&str] = &[
+        "payload_name", "named_payload_each", "alias_name", "field_each", "result_name", "result_each",
     ];
     let mut rows: Vec<(String, String)> = Vec::new();
     for (way, open) in WAYS {
@@ -261,15 +258,16 @@ fn a_record_of_another_module_keeps_its_layout() {
         let own = format!("{FAR}{OWN}{score}");
         let import = ["import ka;\nimport kb;\n", "import kb;\nimport ka;\n"][(i / 4 + i / 2) % 2];
         let two = format!("{import}{score}");
+        let built = BUILT.contains(&stem.as_str());
         for (of, main, modules) in [
             ("own", own, &[("ka", ka.as_str())][..]),
             ("two", two, &[("ka", ka.as_str()), ("kb", KB)][..]),
         ] {
             match build_outcome(&format!("{of}_{stem}"), &main, modules) {
-                Outcome::Score(1) => {}
+                Outcome::Score(1) => assert!(built, "{of}_{stem}: 0.10.8 refused it"),
                 Outcome::Refused(log) => {
-                    let way = stem.rsplit_once('_').map_or("", |(way, _)| way);
-                    assert!(!MUST_BUILD.contains(&way), "{of}_{stem}: must build\n{log}");
+                    assert!(!built, "{of}_{stem}: must build\n{log}");
+                    assert!(log.contains("E6009"), "{of}_{stem}: {log}");
                 }
                 Outcome::Score(value) => panic!("{of}_{stem}: a wrong field, score {value}"),
                 Outcome::Crash(log) => panic!("{of}_{stem}: {log}"),
@@ -330,8 +328,11 @@ fn a_record_that_the_module_of_the_type_does_not_see_is_not_read() {
                     continue;
                 }
                 match build_outcome(&stem, &main, modules) {
+                    // An element of the list in the payload: as in 0.10.8, no build reads it.
+                    Outcome::Refused(log) if sees && matches!(name, "payload" | "store") => {
+                        assert!(log.contains("E6009"), "{stem}: {log}");
+                    }
                     Outcome::Score(1) if sees && !own => {}
-                    Outcome::Score(2) if sees && name == "store" => {}
                     Outcome::Refused(log) if own && sees => assert!(log.contains("E2001"), "{log}"),
                     Outcome::Refused(log) if !sees => {
                         let way = ["E2001", "`P (not seen in ka)`", "`import kb;` and `kb.P`"];

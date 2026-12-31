@@ -23,7 +23,7 @@ mod hidden;
 mod open_lists;
 
 use common::project_parity::{
-    Modules, assert_build, assert_wrong_layout, assert_wrong_program, check,
+    Modules, assert_build, assert_refused, assert_wrong_layout, assert_wrong_program, check,
 };
 
 /// `Bar` has the fields of `Foo` at other places, and `Same` has them at the same ones.
@@ -147,7 +147,16 @@ fn a_holder_of_the_record_or_of_one_with_its_layout_builds() {
             for (record, later) in [("Foo", false), ("Same", true)] {
                 let name = format!("held_{}_{place}_{record}", holder.0);
                 let right = program(holder, (decls, body), record);
-                assert_right(&name, &right, &[], 3, later);
+                if holder.0 != "vec" {
+                    assert_right(&name, &right, &[], 3, later);
+                    continue;
+                }
+                // Release 0.10.8 read an element of a `Vec` parameter with `vec_get` and not with
+                // an index, and so does each build.
+                assert_refused(&name, &right, &[], &["missing type information"]);
+                let read = right.replace("Foo = v[0]", "Foo = vec_get(v, 0) as Foo");
+                let read = format!("import std.vec;\n{read}");
+                assert_right(&format!("{name}_get"), &read, &[], 3, later);
             }
         }
     }
