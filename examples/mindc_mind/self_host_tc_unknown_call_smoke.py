@@ -908,11 +908,11 @@ def main():
           f"{len(intrin)} intrinsics, {len(mods)} std modules "
           f"({len(concat)} bytes, {len(std_set)} exports)")
 
-    sb = ctypes.create_string_buffer(concat, len(concat))
+    sb = ctypes.create_string_buffer(concat, len(concat) + 4096)
     sp = ctypes.cast(sb, ctypes.c_void_p).value
 
     def mind_verdict(src, pos):
-        b = ctypes.create_string_buffer(src.encode(), len(src.encode()))
+        b = ctypes.create_string_buffer(src.encode(), len(src.encode()) + 4096)
         return fn(ctypes.cast(b, ctypes.c_void_p).value,
                   len(src.encode()), pos, sp, len(concat))
 

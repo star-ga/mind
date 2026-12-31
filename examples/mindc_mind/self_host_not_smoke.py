@@ -78,7 +78,7 @@ def oracle_mic3(mindc, src):
 
 def mind_mic3(fn, src):
     srcb = src.encode()
-    srcc = ctypes.create_string_buffer(srcb, len(srcb))
+    srcc = ctypes.create_string_buffer(srcb, len(srcb) + 4096)
     strbuf = ctypes.create_string_buffer(1 << 18)
     offs = (ctypes.c_int64 * 8192)()
     ccell = (ctypes.c_int64 * 1)()

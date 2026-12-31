@@ -74,7 +74,7 @@ class SelfHost:
 
     def elf(self, prog: str) -> bytes:
         src = self.std + prog.encode()
-        sb = ctypes.create_string_buffer(src, len(src))
+        sb = ctypes.create_string_buffer(src, len(src) + 4096)
         es = self.fn(ctypes.cast(sb, ctypes.c_void_p).value, len(src), len(self.std))
         if not es:
             return b""

@@ -29,7 +29,7 @@ lib.selftest_native_elf_h.argtypes = [ctypes.c_int64] * 3
 rd = lambda a, o=0: ctypes.cast(a + o, ctypes.POINTER(ctypes.c_int64))[0]
 
 def run(s):
-    b = ctypes.create_string_buffer(s.encode(), len(s.encode()))
+    b = ctypes.create_string_buffer(s.encode(), len(s.encode()) + 4096)
     h = ctypes.create_string_buffer(bytes(32), 32)
     es = lib.selftest_native_elf_h(ctypes.cast(b, ctypes.c_void_p).value,
                                    len(s.encode()),
@@ -105,7 +105,7 @@ CASES += [(n, src, 0 if w == "0B" else int(w), "0B" if w == "0B" else "OK") for 
 def trace(s):
     lib.selftest_nb_mic3.restype = ctypes.c_int64
     lib.selftest_nb_mic3.argtypes = [ctypes.c_int64] * 3
-    b = ctypes.create_string_buffer(s.encode(), len(s.encode()))
+    b = ctypes.create_string_buffer(s.encode(), len(s.encode()) + 4096)
     sh = rd(lib.selftest_nb_mic3(ctypes.cast(b, ctypes.c_void_p).value, len(s.encode()), 0), 0)
     return hashlib.sha256(ctypes.string_at(rd(sh, 0), rd(sh, 8))).hexdigest()
 

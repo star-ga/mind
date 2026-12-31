@@ -22,7 +22,7 @@ from backend_native_bridge_smoke import stage1_direct  # noqa: E402  (the one st
 
 
 def _compile(lib: ctypes.CDLL, source: bytes, trace_hash: bytes = bytes(32)) -> bytes:
-    src = ctypes.create_string_buffer(source, len(source))
+    src = ctypes.create_string_buffer(source, len(source) + 4096)
     note = ctypes.create_string_buffer(trace_hash, 32)
     state = lib.selftest_native_elf_h(
         ctypes.cast(src, ctypes.c_void_p).value,

@@ -229,7 +229,7 @@ def registry_mutation_control(source, declared, span_fn):
         raise SystemExit(f"FAIL: registry mutation cannot be parsed: {error}") from error
     name = "__mind_blas_dot_f32"
     name_bytes = name.encode()
-    name_buf = ctypes.create_string_buffer(name_bytes, len(name_bytes))
+    name_buf = ctypes.create_string_buffer(name_bytes, len(name_bytes) + 4096)
     actual = span_fn(ctypes.addressof(name_buf), len(name_bytes))
     observed = check(
         actual == rust_rule(name, declared) and actual != rust_rule(name, mutated),
@@ -450,7 +450,7 @@ def main():
         for name, note in cases:
             w = enc(name)
             name_bytes = name.encode()
-            name_buf = ctypes.create_string_buffer(name_bytes, len(name_bytes))
+            name_buf = ctypes.create_string_buffer(name_bytes, len(name_bytes) + 4096)
             got = span_fn(ctypes.addressof(name_buf), len(name_bytes))
             exp = rust_rule(name, declared)
             live = live_oracle(mindc, name, declared, workdir)

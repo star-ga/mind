@@ -186,7 +186,7 @@ CASES = [
 
 
 def emit_body(lib, src: bytes) -> bytes:
-    buf = ctypes.create_string_buffer(src, len(src))
+    buf = ctypes.create_string_buffer(src, len(src) + 4096)
     es = lib.selftest_emit_fn_body(ctypes.cast(buf, ctypes.c_void_p).value, len(src))
     rd = lambda a, o=0: ctypes.cast(a + o, ctypes.POINTER(ctypes.c_int64))[0]
     sh = rd(es, 0)

@@ -298,7 +298,7 @@ def main():
     print(f"bundled: {len(mods)} modules, {len(concat)} bytes, "
           f"rule set = {len(rust_set)} names")
 
-    sb = ctypes.create_string_buffer(concat, len(concat))
+    sb = ctypes.create_string_buffer(concat, len(concat) + 4096)
     sp = ctypes.cast(sb, ctypes.c_void_p).value
 
     total = fails = positives = negatives = live_checked = 0

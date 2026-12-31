@@ -727,7 +727,7 @@ def main():
         for idx, (src, name, occ, live_ok, note) in enumerate(CASES):
             pos = pos_of(src, name, occ)
             exp = scope_verdict(src, pos)
-            sb = ctypes.create_string_buffer(src.encode(), len(src.encode()))
+            sb = ctypes.create_string_buffer(src.encode(), len(src.encode()) + 4096)
             got = fn(
                 ctypes.cast(sb, ctypes.c_void_p).value, len(src.encode()), pos
             )

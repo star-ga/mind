@@ -67,12 +67,12 @@ def _es_bytes(es):
 
 
 def nb_mic3(lib, src: bytes) -> bytes:
-    sb = ctypes.create_string_buffer(src, len(src))
+    sb = ctypes.create_string_buffer(src, len(src) + 4096)
     return _es_bytes(lib.selftest_nb_mic3(ctypes.cast(sb, ctypes.c_void_p).value, len(src), 0))
 
 
 def elf_u(lib, src: bytes) -> bytes:
-    sb = ctypes.create_string_buffer(src, len(src))
+    sb = ctypes.create_string_buffer(src, len(src) + 4096)
     return _es_bytes(lib.selftest_native_elf_u(ctypes.cast(sb, ctypes.c_void_p).value, len(src), 0))
 
 

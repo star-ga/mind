@@ -98,7 +98,7 @@ def _ref(arms, x):
 
 
 def mind_elf(lib, src: bytes) -> bytes:
-    sb = ctypes.create_string_buffer(src, len(src))
+    sb = ctypes.create_string_buffer(src, len(src) + 4096)
     hb = ctypes.create_string_buffer(b"\x00" * 32, 32)
     es = lib.selftest_native_elf_h(
         ctypes.cast(sb, ctypes.c_void_p).value, len(src),

@@ -620,7 +620,7 @@ import ctypes, sys
 lib = ctypes.CDLL(sys.argv[1]); src = sys.argv[2].encode()
 lib.mindc_compile.restype = ctypes.c_int64
 lib.mindc_compile.argtypes = [ctypes.c_int64, ctypes.c_int64]
-b = ctypes.create_string_buffer(src, len(src))
+b = ctypes.create_string_buffer(src, len(src) + 4096)
 es = lib.mindc_compile(ctypes.cast(b, ctypes.c_void_p).value, len(src))
 rd = lambda a, o=0: ctypes.cast(a + o, ctypes.POINTER(ctypes.c_int64))[0]
 buf = rd(es, 0)

@@ -54,7 +54,7 @@ def seeded_buffer(user_src: bytes) -> tuple[bytes, int]:
 
 def mind_elf(lib, user_src: str) -> bytes:
     combined, user_lo = seeded_buffer(user_src.encode())
-    sb = ctypes.create_string_buffer(combined, len(combined))
+    sb = ctypes.create_string_buffer(combined, len(combined) + 4096)
     hb = ctypes.create_string_buffer(_DUMMY_HASH, 32)
     es = lib.selftest_native_elf_hb(
         ctypes.cast(sb, ctypes.c_void_p).value,

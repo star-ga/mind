@@ -335,7 +335,7 @@ def main():
     # probe on an EMPTY module, where ONLY the prelude can answer 1).
     empty = ctypes.create_string_buffer(b"\n", 1)
     for s in sorted(PRELUDE):
-        nb = ctypes.create_string_buffer(s.encode(), len(s))
+        nb = ctypes.create_string_buffer(s.encode(), len(s) + 4096)
         got = fn(ctypes.cast(empty, ctypes.c_void_p).value, 1,
                  ctypes.cast(nb, ctypes.c_void_p).value, len(s))
         if got != 1:
@@ -357,8 +357,8 @@ def main():
 
         for idx, (src, name, live_ok) in enumerate(CASES):
             exp = rust_member(src, name)
-            sb = ctypes.create_string_buffer(src.encode(), len(src.encode()))
-            nb = ctypes.create_string_buffer(name.encode(), len(name.encode()))
+            sb = ctypes.create_string_buffer(src.encode(), len(src.encode()) + 4096)
+            nb = ctypes.create_string_buffer(name.encode(), len(name.encode()) + 4096)
             got = fn(
                 ctypes.cast(sb, ctypes.c_void_p).value,
                 len(src.encode()),

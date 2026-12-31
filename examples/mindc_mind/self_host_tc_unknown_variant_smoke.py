@@ -194,8 +194,8 @@ def main():
             src = case_source(path, usage)
             enums = collect_enums(src)
             exp = rust_rule(path, enums)
-            sb = ctypes.create_string_buffer(src.encode(), len(src.encode()))
-            pb = ctypes.create_string_buffer(path.encode(), len(path.encode()))
+            sb = ctypes.create_string_buffer(src.encode(), len(src.encode()) + 4096)
+            pb = ctypes.create_string_buffer(path.encode(), len(path.encode()) + 4096)
             got = fn(
                 ctypes.cast(sb, ctypes.c_void_p).value,
                 len(src.encode()),

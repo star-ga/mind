@@ -124,7 +124,7 @@ FIXTURES = [
 
 
 def mind_elf(lib, src: bytes) -> bytes:
-    src_buf = ctypes.create_string_buffer(src, len(src))
+    src_buf = ctypes.create_string_buffer(src, len(src) + 4096)
     hash_buf = ctypes.create_string_buffer(b"\x00" * 32, 32)
     es = lib.selftest_native_elf_h(
         ctypes.cast(src_buf, ctypes.c_void_p).value,

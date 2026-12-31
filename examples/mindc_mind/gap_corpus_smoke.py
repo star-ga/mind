@@ -112,7 +112,7 @@ def _nfn_mic3_raw(src: str):
     fn.restype = ctypes.c_void_p
     fn.argtypes = [ctypes.c_int64] * 5
     sb = src.encode()
-    sc = ctypes.create_string_buffer(sb, len(sb))
+    sc = ctypes.create_string_buffer(sb, len(sb) + 4096)
     strbuf = ctypes.create_string_buffer(1 << 18)
     offs = (ctypes.c_int64 * 8192)()
     cc = (ctypes.c_int64 * 1)()

@@ -131,7 +131,9 @@ class SelfHost:
             fn.argtypes = [ctypes.c_int64] * na
 
     def _call(self, fn, src: bytes, ulo: int) -> bytes:
-        sb = ctypes.create_string_buffer(src, len(src))
+        # The driver of the product reads its source into an arena, so the front end may read a few
+        # bytes behind the text. Each caller of the library gives it that room.
+        sb = ctypes.create_string_buffer(src, len(src) + 4096)
         return _es_bytes(fn(ctypes.cast(sb, ctypes.c_void_p).value, len(src), ulo))
 
     def seeded_elf(self, combined: bytes, ulo: int) -> bytes:

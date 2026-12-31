@@ -89,7 +89,7 @@ def nfn_mic3(src: str):
     fn.restype = ctypes.c_void_p
     fn.argtypes = [ctypes.c_int64] * 5
     sb = src.encode()
-    sc = ctypes.create_string_buffer(sb, len(sb))
+    sc = ctypes.create_string_buffer(sb, len(sb) + 4096)
     strbuf = ctypes.create_string_buffer((1 << 18) + len(sb) * 9 // 4)  # as the native driver sizes them
     offs = (ctypes.c_int64 * (8192 + len(sb) // 2 + len(sb) // 8))()
     cc = (ctypes.c_int64 * 1)()

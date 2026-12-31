@@ -103,7 +103,7 @@ def _emit_u(lib, combined: bytes, user_lo: int) -> bytes:
     """The .so's selftest_native_elf_stage(src, len, user_lo) -> emitted ELF bytes."""
     lib.selftest_native_elf_stage.restype = ctypes.c_int64
     lib.selftest_native_elf_stage.argtypes = [ctypes.c_int64] * 3
-    buf = ctypes.create_string_buffer(combined, len(combined))
+    buf = ctypes.create_string_buffer(combined, len(combined) + 4096)
     es = lib.selftest_native_elf_stage(
         ctypes.cast(buf, ctypes.c_void_p).value, len(combined), user_lo
     )

@@ -114,7 +114,7 @@ def worker(so, src):
     sbuf_c = ctypes.create_string_buffer(sbuf, max(len(sbuf), 1))
     soff_c = (ctypes.c_int64 * (len(soff) + 8))(*soff)
     src_b = src.encode()
-    src_c = ctypes.create_string_buffer(src_b, len(src_b))
+    src_c = ctypes.create_string_buffer(src_b, len(src_b) + 4096)
     nodes_c = (ctypes.c_int64 * (512 * 4))()
     cursor_c = (ctypes.c_int64 * 1)()
     vidbuf_c = (ctypes.c_int64 * 512)()

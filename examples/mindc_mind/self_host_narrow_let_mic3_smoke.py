@@ -80,7 +80,7 @@ def nfn_mic3(src):
     fn.restype = ctypes.c_void_p
     fn.argtypes = [ctypes.c_int64] * 5
     sb = src.encode()
-    sc = ctypes.create_string_buffer(sb, len(sb))
+    sc = ctypes.create_string_buffer(sb, len(sb) + 4096)
     strbuf = ctypes.create_string_buffer(1 << 18)
     offs = (ctypes.c_int64 * 8192)()
     cc = (ctypes.c_int64 * 1)()
@@ -100,7 +100,7 @@ def nfn_mic3(src):
 def run_native(prog, run_timeout=8):
     comb = std_blob() + prog.encode()
     ulo = len(std_blob())
-    sb = ctypes.create_string_buffer(comb, len(comb))
+    sb = ctypes.create_string_buffer(comb, len(comb) + 4096)
     es = _LIB.selftest_native_elf_u(ctypes.cast(sb, ctypes.c_void_p).value, len(comb), ulo)
     if not es:
         return None

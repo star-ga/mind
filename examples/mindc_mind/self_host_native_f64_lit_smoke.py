@@ -169,7 +169,7 @@ def so_leg(lits: list[str]) -> int:
     fails = 0
     for lit in lits:
         b = lit.encode()
-        buf = ctypes.create_string_buffer(b, len(b))
+        buf = ctypes.create_string_buffer(b, len(b) + 4096)
         got = fn(ctypes.cast(buf, ctypes.c_void_p).value, len(b))
         want = oracle(lit)
         ok = got == want

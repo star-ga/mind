@@ -50,7 +50,7 @@ def _read_handle(handle: int) -> bytes:
 
 def _emit(fn, src: str) -> bytes:
     srcb = src.encode()
-    srcc = ctypes.create_string_buffer(srcb, len(srcb))
+    srcc = ctypes.create_string_buffer(srcb, len(srcb) + 4096)
     strbuf = ctypes.create_string_buffer(32768)
     offs = (ctypes.c_int64 * 1024)()
     ccell = (ctypes.c_int64 * 1)()

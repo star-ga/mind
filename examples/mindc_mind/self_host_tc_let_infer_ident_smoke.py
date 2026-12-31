@@ -194,7 +194,7 @@ def main():
 
     def call_port(src, pos):
         data = src.encode()
-        b = ctypes.create_string_buffer(data, len(data))
+        b = ctypes.create_string_buffer(data, len(data) + 4096)
         return port(ctypes.cast(b, ctypes.c_void_p).value, len(data), pos, sp, 0)
 
     cases = build_cases()

@@ -147,7 +147,7 @@ def main():
     sp = ctypes.cast(std, ctypes.c_void_p).value
 
     def call_port(src, pos):
-        b = ctypes.create_string_buffer(src.encode(), len(src.encode()))
+        b = ctypes.create_string_buffer(src.encode(), len(src.encode()) + 4096)
         return port(ctypes.cast(b, ctypes.c_void_p).value, len(src.encode()), pos, sp, 0)
 
     cases = build_cases()
