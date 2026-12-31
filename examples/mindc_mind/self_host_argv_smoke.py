@@ -43,7 +43,7 @@ _DUMMY_HASH = bytes(range(32))
 
 
 def mind_elf(lib, src: bytes) -> bytes:
-    src_buf = ctypes.create_string_buffer(src, len(src))
+    src_buf = ctypes.create_string_buffer(src, len(src) + 4096)
     hash_buf = ctypes.create_string_buffer(_DUMMY_HASH, 32)
     es = lib.selftest_native_elf_h(
         ctypes.cast(src_buf, ctypes.c_void_p).value,

@@ -145,7 +145,7 @@ def run_case(lib, name, src, want, why) -> int:
     lib.selftest_native_elf_h.restype = ctypes.c_int64
     lib.selftest_native_elf_h.argtypes = [ctypes.c_int64, ctypes.c_int64, ctypes.c_int64]
     raw = src.encode()
-    src_buf = ctypes.create_string_buffer(raw, len(raw))
+    src_buf = ctypes.create_string_buffer(raw, len(raw) + 4096)
     hash_buf = ctypes.create_string_buffer(bytes(32), 32)
     es = lib.selftest_native_elf_h(
         ctypes.cast(src_buf, ctypes.c_void_p).value,

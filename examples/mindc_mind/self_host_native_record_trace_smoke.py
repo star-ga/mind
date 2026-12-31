@@ -182,7 +182,7 @@ def _state_bytes(state: int) -> bytes:
 
 
 def _mind_mic3(lib: ctypes.CDLL, source: bytes) -> bytes:
-    buf = ctypes.create_string_buffer(source, len(source))
+    buf = ctypes.create_string_buffer(source, len(source) + 4096)
     state = lib.selftest_nb_mic3(ctypes.cast(buf, ctypes.c_void_p).value, len(source), 0)
     return _state_bytes(state)
 
@@ -200,7 +200,7 @@ def _mind_mic3_stable(lib: ctypes.CDLL, source: bytes, label: str) -> bytes:
 
 
 def _mind_elf(lib: ctypes.CDLL, source: bytes) -> bytes:
-    buf = ctypes.create_string_buffer(source, len(source))
+    buf = ctypes.create_string_buffer(source, len(source) + 4096)
     state = lib.selftest_native_elf_u(
         ctypes.cast(buf, ctypes.c_void_p).value, len(source), 0
     )

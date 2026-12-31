@@ -75,7 +75,7 @@ def main() -> int:
 
     failures = 0
     for src, want_present, want_cond, want_body in CASES:
-        buf = ctypes.create_string_buffer(src, len(src))
+        buf = ctypes.create_string_buffer(src, len(src) + 4096)
         addr = ctypes.cast(buf, ctypes.c_void_p).value
         present = lib.selftest_while_present(addr, len(src))
         cond = lib.selftest_while_cond_kind(addr, len(src))

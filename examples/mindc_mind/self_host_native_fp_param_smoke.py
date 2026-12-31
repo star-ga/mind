@@ -49,7 +49,7 @@ def mind_fp_param_elf(lib, src: str) -> bytes:
     fn = lib.selftest_native_elf_fp_param
     fn.restype = ctypes.c_int64
     fn.argtypes = [ctypes.c_int64, ctypes.c_int64]
-    buf = ctypes.create_string_buffer(src.encode(), len(src.encode()))
+    buf = ctypes.create_string_buffer(src.encode(), len(src.encode()) + 4096)
     es = fn(ctypes.cast(buf, ctypes.c_void_p).value, len(src.encode()))
     rd = lambda addr, o=0: ctypes.cast(addr + o, ctypes.POINTER(ctypes.c_int64))[0]
     sh = rd(es, 0)  # buf: String handle (addr/len/cap)

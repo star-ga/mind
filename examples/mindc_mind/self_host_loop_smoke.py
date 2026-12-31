@@ -154,7 +154,7 @@ def stage0_emit(combined: bytes, user_lo: int) -> bytes:
     lib = ctypes.CDLL(str(so()))
     lib.selftest_native_elf_stage.restype = ctypes.c_int64
     lib.selftest_native_elf_stage.argtypes = [ctypes.c_int64] * 3
-    buf = ctypes.create_string_buffer(combined, len(combined))
+    buf = ctypes.create_string_buffer(combined, len(combined) + 4096)
     es = lib.selftest_native_elf_stage(
         ctypes.cast(buf, ctypes.c_void_p).value, len(combined), user_lo
     )

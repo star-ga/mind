@@ -249,7 +249,7 @@ INNER_TEXT = pathlib.Path(__file__).parent / "testdata" / "native_names" / "INNE
 
 def text_of(lib: ctypes.CDLL, src: bytes) -> bytes | None:
     """The text that mindc_compile gives for the program, or None when it refuses it."""
-    buf = ctypes.create_string_buffer(src, len(src))
+    buf = ctypes.create_string_buffer(src, len(src) + 4096)
     state = lib.mindc_compile(ctypes.c_int64(ctypes.addressof(buf)), ctypes.c_int64(len(src)))
     handle, next_id, _ = read_emit_state(state)
     return None if next_id == -1 else read_string_handle(handle)

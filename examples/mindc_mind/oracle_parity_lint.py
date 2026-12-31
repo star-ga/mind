@@ -273,7 +273,7 @@ def oracle_mic3(mindc: pathlib.Path, src: str):
 def mind_mic3(fn, src: str) -> bytes:
     """Emit the mic@3 bytes MIND produces for `src` via selftest_mic3_module_nfn."""
     srcb = src.encode()
-    srcc = ctypes.create_string_buffer(srcb, len(srcb))
+    srcc = ctypes.create_string_buffer(srcb, len(srcb) + 4096)
     strbuf = ctypes.create_string_buffer(1 << 16)
     offs = (ctypes.c_int64 * 4096)()
     ccell = (ctypes.c_int64 * 1)()

@@ -399,7 +399,7 @@ def _seeded_buffer() -> tuple[bytes, int]:
 
 
 def _mind_seeded_elf(lib, combined: bytes, user_lo: int, trace_hash: bytes) -> bytes:
-    src_buf = ctypes.create_string_buffer(combined, len(combined))
+    src_buf = ctypes.create_string_buffer(combined, len(combined) + 4096)
     hash_buf = ctypes.create_string_buffer(trace_hash, 32)
     es = lib.selftest_native_elf_hb(
         ctypes.cast(src_buf, ctypes.c_void_p).value,
@@ -528,7 +528,7 @@ def no_feed_seeded_main_rung(lib, ref_notes: dict[str, bytes] | None) -> int:
     oracle = frozen_elf("main")
 
     combined, user_lo = _seeded_buffer()
-    sb = ctypes.create_string_buffer(combined, len(combined))
+    sb = ctypes.create_string_buffer(combined, len(combined) + 4096)
     es = lib.selftest_native_elf_u(
         ctypes.cast(sb, ctypes.c_void_p).value, len(combined), user_lo
     )
@@ -575,7 +575,7 @@ def no_feed_seeded_main_rung(lib, ref_notes: dict[str, bytes] | None) -> int:
 
 
 def mind_elf(lib, src: bytes, trace_hash: bytes) -> bytes:
-    src_buf = ctypes.create_string_buffer(src, len(src))
+    src_buf = ctypes.create_string_buffer(src, len(src) + 4096)
     hash_buf = ctypes.create_string_buffer(trace_hash, 32)
     es = lib.selftest_native_elf_h(
         ctypes.cast(src_buf, ctypes.c_void_p).value,
@@ -611,7 +611,7 @@ def mind_sha256(lib, data: bytes) -> bytes:
     """Run the pure-MIND SHA-256 (selftest_sha256 -> nb_sha256, SECTION 4c) over
     `data` (a stride-1 byte buffer) and return the 32-byte digest, or b"" if it
     fails closed (returns address 0 — only for empty input by design)."""
-    buf = ctypes.create_string_buffer(data, len(data)) if data else ctypes.create_string_buffer(1)
+    buf = ctypes.create_string_buffer(data, len(data) + 4096) if data else ctypes.create_string_buffer(1)
     a = lib.selftest_sha256(ctypes.cast(buf, ctypes.c_void_p).value, len(data))
     if a == 0:
         return b""
@@ -698,7 +698,7 @@ def no_feed_native_rung(lib, ref_notes: dict[str, bytes] | None) -> int:
         oracle = oracle_elf(name)
         combined = std_blob + fixture.encode()
         user_lo = len(std_blob)
-        sb = ctypes.create_string_buffer(combined, len(combined))
+        sb = ctypes.create_string_buffer(combined, len(combined) + 4096)
         es = lib.selftest_native_elf_u(
             ctypes.cast(sb, ctypes.c_void_p).value, len(combined), user_lo
         )

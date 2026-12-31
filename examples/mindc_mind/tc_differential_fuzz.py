@@ -510,13 +510,13 @@ class Port:
             fn.argtypes = [ctypes.c_int64] * 5
             fn.restype = ctypes.c_int64
             self.fns[code] = fn
-        self.sb = ctypes.create_string_buffer(std_concat, len(std_concat))
+        self.sb = ctypes.create_string_buffer(std_concat, len(std_concat) + 4096)
         self.sp = ctypes.cast(self.sb, ctypes.c_void_p).value
         self.slen = len(std_concat)
 
     def call(self, rule, src, pos):
         data = src.encode()
-        b = ctypes.create_string_buffer(data, len(data))
+        b = ctypes.create_string_buffer(data, len(data) + 4096)
         return self.fns[rule](
             ctypes.cast(b, ctypes.c_void_p).value, len(data), pos, self.sp, self.slen
         )

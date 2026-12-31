@@ -104,7 +104,7 @@ def _load_so() -> ctypes.CDLL:
 
 def _emit_u(lib: ctypes.CDLL, src: bytes) -> bytes:
     """Pure-MIND native-ELF via the FULL self-host path (self-computed note)."""
-    buf = ctypes.create_string_buffer(src, len(src))
+    buf = ctypes.create_string_buffer(src, len(src) + 4096)
     es = lib.selftest_native_elf_u(ctypes.cast(buf, ctypes.c_void_p).value, len(src), 0)
     rd = lambda a, o=0: ctypes.cast(a + o, ctypes.POINTER(ctypes.c_int64))[0]
     if not es:

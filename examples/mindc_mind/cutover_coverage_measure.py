@@ -110,7 +110,7 @@ def split_fns(text):
 
 def _nfn_emit_raw(fn, src):
     srcb = src.encode()
-    srcc = ctypes.create_string_buffer(srcb, len(srcb))
+    srcc = ctypes.create_string_buffer(srcb, len(srcb) + 4096)
     strbuf = ctypes.create_string_buffer(1 << 18)
     offs = (ctypes.c_int64 * 4096)()
     ccell = (ctypes.c_int64 * 1)()

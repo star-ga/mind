@@ -189,7 +189,7 @@ def main() -> int:
     offsets = [0]
     for sng in strings:
         offsets.append(offsets[-1] + len(sng))
-    sbuf_c = ctypes.create_string_buffer(sbuf, len(sbuf))
+    sbuf_c = ctypes.create_string_buffer(sbuf, len(sbuf) + 4096)
     offs_c = (ctypes.c_int64 * len(offsets))(*offsets)
     es = lib.selftest_mic3_strtab(
         ctypes.cast(sbuf_c, ctypes.c_void_p).value,
@@ -239,7 +239,7 @@ def main() -> int:
         moffs.append(moffs[-1] + len(sng))
     mexports = [0]
     next_id = 1
-    mbuf_c = ctypes.create_string_buffer(mbuf, len(mbuf))
+    mbuf_c = ctypes.create_string_buffer(mbuf, len(mbuf) + 4096)
     moffs_c = (ctypes.c_int64 * len(moffs))(*moffs)
     mexp_c = (ctypes.c_int64 * len(mexports))(*mexports)
     es = lib.selftest_mic3_module_noinstr(
@@ -292,7 +292,7 @@ def main() -> int:
     lib.selftest_mic3_const_fn.restype = ctypes.c_void_p
     lib.selftest_mic3_const_fn.argtypes = [ctypes.c_int64] * 4
     for name, val in [(b"f", 42), (b"f", 100), (b"g", 7), (b"f", -5)]:
-        nbuf = ctypes.create_string_buffer(name, len(name))
+        nbuf = ctypes.create_string_buffer(name, len(name) + 4096)
         noffs = (ctypes.c_int64 * 2)(0, len(name))
         es = lib.selftest_mic3_const_fn(
             ctypes.cast(nbuf, ctypes.c_void_p).value,
@@ -356,7 +356,7 @@ def main() -> int:
     for name, pa, pb, op in [(b"add", b"a", b"b", 0), (b"mul", b"x", b"y", 2)]:
         sbuf = name + pa + pb
         soff = [0, len(name), len(name) + len(pa), len(name) + len(pa) + len(pb)]
-        sbuf_c = ctypes.create_string_buffer(sbuf, len(sbuf))
+        sbuf_c = ctypes.create_string_buffer(sbuf, len(sbuf) + 4096)
         soff_c = (ctypes.c_int64 * len(soff))(*soff)
         es = lib.selftest_mic3_arith_fn(
             ctypes.cast(sbuf_c, ctypes.c_void_p).value,
@@ -392,7 +392,7 @@ def main() -> int:
     for name, pa in [(b"ident", b"a"), (b"id", b"x")]:
         sbuf = name + pa
         soff = [0, len(name), len(name) + len(pa)]
-        sbuf_c = ctypes.create_string_buffer(sbuf, len(sbuf))
+        sbuf_c = ctypes.create_string_buffer(sbuf, len(sbuf) + 4096)
         soff_c = (ctypes.c_int64 * len(soff))(*soff)
         es = lib.selftest_mic3_ident_fn(
             ctypes.cast(sbuf_c, ctypes.c_void_p).value,
@@ -444,7 +444,7 @@ def main() -> int:
         soff = [0, len(name)]
         for p in params:
             soff.append(soff[-1] + len(p))
-        sbuf_c = ctypes.create_string_buffer(sbuf, len(sbuf))
+        sbuf_c = ctypes.create_string_buffer(sbuf, len(sbuf) + 4096)
         soff_c = (ctypes.c_int64 * len(soff))(*soff)
         es = lib.selftest_mic3_chain_fn(
             ctypes.cast(sbuf_c, ctypes.c_void_p).value,
@@ -537,7 +537,7 @@ def main() -> int:
         soff = [0, len(name)]
         for p in params:
             soff.append(soff[-1] + len(p))
-        sbuf_c = ctypes.create_string_buffer(sbuf, len(sbuf))
+        sbuf_c = ctypes.create_string_buffer(sbuf, len(sbuf) + 4096)
         soff_c = (ctypes.c_int64 * len(soff))(*soff)
         # Flatten nodes into a 4-i64-per-node heap array; scratch vidbuf of n_nodes i64.
         flat = [v for nd in nodes for v in nd]
@@ -629,10 +629,10 @@ def main() -> int:
         soff = [0]
         for s in strs:
             soff.append(soff[-1] + len(s))
-        sbuf_c = ctypes.create_string_buffer(sbuf, len(sbuf))
+        sbuf_c = ctypes.create_string_buffer(sbuf, len(sbuf) + 4096)
         soff_c = (ctypes.c_int64 * len(soff))(*soff)
         # Real source the .so lexes/parses.
-        src_c = ctypes.create_string_buffer(src, len(src))
+        src_c = ctypes.create_string_buffer(src, len(src) + 4096)
         # Heap scratch: nodes (n_nodes*4 i64), cursor (1 i64), vidbuf (n_nodes i64).
         n_nodes = len(nodes)
         nodes_c = (ctypes.c_int64 * (n_nodes * 4))()
@@ -699,9 +699,9 @@ def main() -> int:
         soff = [0]
         for s in strs:
             soff.append(soff[-1] + len(s))
-        sbuf_c = ctypes.create_string_buffer(sbuf, len(sbuf))
+        sbuf_c = ctypes.create_string_buffer(sbuf, len(sbuf) + 4096)
         soff_c = (ctypes.c_int64 * len(soff))(*soff)
-        src_c = ctypes.create_string_buffer(src, len(src))
+        src_c = ctypes.create_string_buffer(src, len(src) + 4096)
         n_nodes = len(nodes)
         # n_lets = #non-final statements; size the let-env generously by node count.
         nodes_c = (ctypes.c_int64 * (n_nodes * 4))()
@@ -833,9 +833,9 @@ def main() -> int:
         soff = [0]
         for s in strs:
             soff.append(soff[-1] + len(s))
-        sbuf_c = ctypes.create_string_buffer(sbuf, len(sbuf))
+        sbuf_c = ctypes.create_string_buffer(sbuf, len(sbuf) + 4096)
         soff_c = (ctypes.c_int64 * len(soff))(*soff)
-        src_c = ctypes.create_string_buffer(src, len(src))
+        src_c = ctypes.create_string_buffer(src, len(src) + 4096)
         nodes_c = (ctypes.c_int64 * (64 * 4))()
         cursor_c = (ctypes.c_int64 * 1)()
         vidbuf_c = (ctypes.c_int64 * 64)()
@@ -933,7 +933,7 @@ def main() -> int:
 
         sbuf_c = ctypes.create_string_buffer(sbuf, max(1, len(sbuf)))
         soff_c = (ctypes.c_int64 * len(soff))(*soff)
-        src_c = ctypes.create_string_buffer(srcb, len(srcb))
+        src_c = ctypes.create_string_buffer(srcb, len(srcb) + 4096)
 
         # Per-branch scratch: nodes 4 i64/node, lenv 3 i64/entry, vidbuf 1 i64/slot.
         t_nodes_c = (ctypes.c_int64 * (64 * 4))()
@@ -1013,7 +1013,7 @@ def main() -> int:
         soff = [0]
         for s in strs:
             soff.append(soff[-1] + len(s))
-        sbuf_c = ctypes.create_string_buffer(sbuf, len(sbuf))
+        sbuf_c = ctypes.create_string_buffer(sbuf, len(sbuf) + 4096)
         soff_c = (ctypes.c_int64 * len(soff))(*soff)
         es = lib.selftest_mic3_module_2fn(
             ctypes.cast(sbuf_c, ctypes.c_void_p).value,
@@ -1056,7 +1056,7 @@ def main() -> int:
         soff = [0]
         for s in strs:
             soff.append(soff[-1] + len(s))
-        sbuf_c = ctypes.create_string_buffer(sbuf, len(sbuf))
+        sbuf_c = ctypes.create_string_buffer(sbuf, len(sbuf) + 4096)
         soff_c = (ctypes.c_int64 * len(soff))(*soff)
         es = lib.selftest_mic3_module_const_arith(
             ctypes.cast(sbuf_c, ctypes.c_void_p).value,
@@ -1167,7 +1167,7 @@ def main() -> int:
     ]
     for src, golden_hex in ast_cases:
         srcb = src.encode()
-        srcc = ctypes.create_string_buffer(srcb, len(srcb))
+        srcc = ctypes.create_string_buffer(srcb, len(srcb) + 4096)
         # Scratch: a contiguous strbuf (+8B pad for the word-granular over-read),
         # an offsets array, and a 1-i64 interned-count cell — all caller-owned.
         strbuf = ctypes.create_string_buffer(128)
@@ -1245,7 +1245,7 @@ def main() -> int:
     ]
     for src, golden_hex in nfn_cases:
         srcb = src.encode()
-        srcc = ctypes.create_string_buffer(srcb, len(srcb))
+        srcc = ctypes.create_string_buffer(srcb, len(srcb) + 4096)
         strbuf = ctypes.create_string_buffer(256)
         offs = (ctypes.c_int64 * 32)()
         ccell = (ctypes.c_int64 * 1)()
@@ -1309,7 +1309,7 @@ def main() -> int:
     ]
     for src, golden_hex in nfn_body_cases:
         srcb = src.encode()
-        srcc = ctypes.create_string_buffer(srcb, len(srcb))
+        srcc = ctypes.create_string_buffer(srcb, len(srcb) + 4096)
         strbuf = ctypes.create_string_buffer(512)
         offs = (ctypes.c_int64 * 64)()
         ccell = (ctypes.c_int64 * 1)()
@@ -1364,7 +1364,7 @@ def main() -> int:
     lib.selftest_mic3_module_field_from_ast.restype = ctypes.c_void_p
     lib.selftest_mic3_module_field_from_ast.argtypes = [ctypes.c_int64] * 5
     fa_srcb = fa_src.encode()
-    fa_srcc = ctypes.create_string_buffer(fa_srcb, len(fa_srcb))
+    fa_srcc = ctypes.create_string_buffer(fa_srcb, len(fa_srcb) + 4096)
     fa_strbuf = ctypes.create_string_buffer(128)
     fa_offs = (ctypes.c_int64 * 16)()
     fa_ccell = (ctypes.c_int64 * 1)()
@@ -1412,7 +1412,7 @@ def main() -> int:
         ),
     ):
         fa2_srcb = fa2_src.encode()
-        fa2_srcc = ctypes.create_string_buffer(fa2_srcb, len(fa2_srcb))
+        fa2_srcc = ctypes.create_string_buffer(fa2_srcb, len(fa2_srcb) + 4096)
         fa2_strbuf = ctypes.create_string_buffer(256)
         fa2_offs = (ctypes.c_int64 * 32)()
         fa2_ccell = (ctypes.c_int64 * 1)()
@@ -1505,7 +1505,7 @@ def main() -> int:
         ),
     ):
         ms_srcb = ms_src.encode()
-        ms_srcc = ctypes.create_string_buffer(ms_srcb, len(ms_srcb))
+        ms_srcc = ctypes.create_string_buffer(ms_srcb, len(ms_srcb) + 4096)
         ms_strbuf = ctypes.create_string_buffer(512)
         ms_offs = (ctypes.c_int64 * 64)()
         ms_ccell = (ctypes.c_int64 * 1)()
@@ -1547,7 +1547,7 @@ def main() -> int:
         ),
     ):
         mc_srcb = mc_src.encode()
-        mc_srcc = ctypes.create_string_buffer(mc_srcb, len(mc_srcb))
+        mc_srcc = ctypes.create_string_buffer(mc_srcb, len(mc_srcb) + 4096)
         mc_strbuf = ctypes.create_string_buffer(512)
         mc_offs = (ctypes.c_int64 * 64)()
         mc_ccell = (ctypes.c_int64 * 1)()
@@ -1593,7 +1593,7 @@ def main() -> int:
     field_soff = [0]
     for s in field_strs:
         field_soff.append(field_soff[-1] + len(s))
-    field_sbuf_c = ctypes.create_string_buffer(field_sbuf, len(field_sbuf))
+    field_sbuf_c = ctypes.create_string_buffer(field_sbuf, len(field_sbuf) + 4096)
     field_soff_c = (ctypes.c_int64 * len(field_soff))(*field_soff)
     lib.selftest_mic3_module_field.restype = ctypes.c_void_p
     lib.selftest_mic3_module_field.argtypes = [ctypes.c_int64] * 6
@@ -1601,7 +1601,7 @@ def main() -> int:
     # (idx 1 * 8 = 8) — threaded so the emit is a genuine lowering, not a blob. The
     # program gives the types of the two signatures.
     field_srcb = field_src.encode()
-    field_srcc = ctypes.create_string_buffer(field_srcb, len(field_srcb))
+    field_srcc = ctypes.create_string_buffer(field_srcb, len(field_srcb) + 4096)
     es = lib.selftest_mic3_module_field(
         ctypes.cast(field_sbuf_c, ctypes.c_void_p).value,
         ctypes.cast(field_soff_c, ctypes.c_void_p).value,
@@ -1639,7 +1639,7 @@ def main() -> int:
     wl_soff = [0]
     for s in wl_strs:
         wl_soff.append(wl_soff[-1] + len(s))
-    wl_sbuf_c = ctypes.create_string_buffer(wl_sbuf, len(wl_sbuf))
+    wl_sbuf_c = ctypes.create_string_buffer(wl_sbuf, len(wl_sbuf) + 4096)
     wl_soff_c = (ctypes.c_int64 * len(wl_soff))(*wl_soff)
     es = lib.selftest_mic3_while_count(
         ctypes.cast(wl_sbuf_c, ctypes.c_void_p).value,

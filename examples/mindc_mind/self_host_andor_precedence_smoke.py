@@ -50,7 +50,7 @@ lib.selftest_native_elf_h.argtypes = [ctypes.c_int64, ctypes.c_int64, ctypes.c_i
 
 
 def mind_elf(src: bytes) -> bytes:
-    sb = ctypes.create_string_buffer(src, len(src))
+    sb = ctypes.create_string_buffer(src, len(src) + 4096)
     hb = ctypes.create_string_buffer(ZERO_HASH, 32)
     es = lib.selftest_native_elf_h(
         ctypes.cast(sb, ctypes.c_void_p).value, len(src),

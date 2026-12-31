@@ -77,7 +77,7 @@ def main() -> int:
 
     failures = 0
     for idx, (src, want_callee, want_idx) in enumerate(CASES):
-        buf = ctypes.create_string_buffer(src, len(src))
+        buf = ctypes.create_string_buffer(src, len(src) + 4096)
         addr = ctypes.cast(buf, ctypes.c_void_p).value
         n = len(src)
 

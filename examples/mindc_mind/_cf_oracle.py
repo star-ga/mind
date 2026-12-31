@@ -123,7 +123,7 @@ def load_so(path: str):
 
 def emit(so, entry: str, blob: bytes, src: bytes) -> bytes:
     comb = blob + src
-    buf = ctypes.create_string_buffer(comb, len(comb))
+    buf = ctypes.create_string_buffer(comb, len(comb) + 4096)
     es = getattr(so, entry)(ctypes.cast(buf, ctypes.c_void_p).value, len(comb), len(blob))
     rd = lambda a, o=0: ctypes.cast(a + o, ctypes.POINTER(ctypes.c_int64))[0]  # noqa: E731
     sh = rd(es, 0)
@@ -178,7 +178,7 @@ def twin_child(so_path: str, out: str, blob: bytes, self_src: bytes) -> int:
     fn.restype = ctypes.c_int64
     fn.argtypes = [ctypes.c_int64] * 5
     comb = blob + self_src
-    buf = ctypes.create_string_buffer(comb, len(comb))
+    buf = ctypes.create_string_buffer(comb, len(comb) + 4096)
     cap = 64
     spans = (ctypes.c_int64 * cap)()
     n = fn(ctypes.cast(buf, ctypes.c_void_p).value, len(comb), len(blob), ctypes.addressof(spans), cap)

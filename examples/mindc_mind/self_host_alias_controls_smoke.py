@@ -36,7 +36,7 @@ def i64(addr, off=0):
 
 
 def emit_so(lib, combined, user_lo):
-    buf = ctypes.create_string_buffer(combined, len(combined))
+    buf = ctypes.create_string_buffer(combined, len(combined) + 4096)
     es = lib.selftest_native_elf_stage(
         ctypes.cast(buf, ctypes.c_void_p).value, len(combined), user_lo,
     )

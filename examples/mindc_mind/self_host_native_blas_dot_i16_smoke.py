@@ -168,7 +168,7 @@ def build_elf(lib, source: str) -> bytes:
     std_blob = _std_blob()
     combined = std_blob + source.encode()
     user_lo = len(std_blob)
-    sb = ctypes.create_string_buffer(combined, len(combined))
+    sb = ctypes.create_string_buffer(combined, len(combined) + 4096)
     es = lib.selftest_native_elf_u(
         ctypes.cast(sb, ctypes.c_void_p).value, len(combined), user_lo
     )

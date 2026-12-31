@@ -32,7 +32,7 @@ DT_FLOAT = 1
 
 
 def dtype_of(lib, src: str) -> int:
-    buf = ctypes.create_string_buffer(src.encode(), len(src.encode()))
+    buf = ctypes.create_string_buffer(src.encode(), len(src.encode()) + 4096)
     return lib.selftest_dtype_tag(
         ctypes.cast(buf, ctypes.c_void_p).value, len(src.encode())
     )

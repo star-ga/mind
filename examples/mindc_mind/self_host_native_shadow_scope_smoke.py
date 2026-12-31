@@ -141,7 +141,7 @@ def split_refusal(lib, src: str, wd: pathlib.Path, name: str):
     note builder refuses; ('codegen', None) when the code generator refuses."""
     blob = seed_blob()
     comb = blob + src.encode()
-    sb = ctypes.create_string_buffer(comb, len(comb))
+    sb = ctypes.create_string_buffer(comb, len(comb) + 4096)
     hb = ctypes.create_string_buffer(b"\x11" * 32, 32)
     addr = ctypes.cast(sb, ctypes.c_void_p).value
     rd = lambda a, o=0: ctypes.cast(a + o, ctypes.POINTER(ctypes.c_int64))[0]  # noqa: E731

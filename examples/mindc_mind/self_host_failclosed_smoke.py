@@ -56,7 +56,7 @@ _rd = lambda a, o=0: ctypes.cast(a + o, ctypes.POINTER(ctypes.c_int64))[0]
 
 
 def emit(src: str) -> bytes:
-    b = ctypes.create_string_buffer(src.encode(), len(src.encode()))
+    b = ctypes.create_string_buffer(src.encode(), len(src.encode()) + 4096)
     h = ctypes.create_string_buffer(bytes(32), 32)
     es = lib.selftest_native_elf_h(
         ctypes.cast(b, ctypes.c_void_p).value, len(src.encode()),

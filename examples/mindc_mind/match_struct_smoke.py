@@ -94,7 +94,7 @@ def main() -> int:
 
     failures = 0
     for src, want_present, want_arms, want_scrut, want_wild in CASES:
-        buf = ctypes.create_string_buffer(src, len(src))
+        buf = ctypes.create_string_buffer(src, len(src) + 4096)
         addr = ctypes.cast(buf, ctypes.c_void_p).value
         present = lib.selftest_match_present(addr, len(src))
         arms = lib.selftest_match_arm_count(addr, len(src))

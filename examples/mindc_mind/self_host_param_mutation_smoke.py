@@ -90,7 +90,7 @@ def main() -> int:
     rd = lambda a, o=0: ctypes.cast(a + o, ctypes.POINTER(ctypes.c_int64))[0]
 
     def mind_elf(src: bytes) -> bytes:
-        b = ctypes.create_string_buffer(src, len(src))
+        b = ctypes.create_string_buffer(src, len(src) + 4096)
         h = ctypes.create_string_buffer(b"\x00" * 32, 32)
         es = lib.selftest_native_elf_h(
             ctypes.cast(b, ctypes.c_void_p).value, len(src),

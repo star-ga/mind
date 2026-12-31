@@ -151,7 +151,7 @@ def oracle_mlir(src: str) -> bytes:
 
 
 def emit_mlir(lib, src: bytes) -> bytes:
-    buf = ctypes.create_string_buffer(src, len(src))
+    buf = ctypes.create_string_buffer(src, len(src) + 4096)
     es = lib.selftest_emit_mlir(ctypes.cast(buf, ctypes.c_void_p).value, len(src))
     rd = lambda a, o=0: ctypes.cast(a + o, ctypes.POINTER(ctypes.c_int64))[0]
     sh = rd(es, 0)

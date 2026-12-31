@@ -119,7 +119,7 @@ def _oracle_strtab(src):
 
 def _module_mic3(lib, src):
     """The mic@3 of a program from the self-host compiler; no bytes for a program that it refuses."""
-    buf, strbuf = ctypes.create_string_buffer(src, len(src)), ctypes.create_string_buffer(1 << 18)
+    buf, strbuf = ctypes.create_string_buffer(src, len(src) + 4096), ctypes.create_string_buffer(1 << 18)
     offs, count = (ctypes.c_int64 * 8192)(), ctypes.c_int64()
     fn = lib.selftest_mic3_module_nfn
     fn.restype, fn.argtypes = ctypes.c_int64, [ctypes.c_int64] * 5
@@ -206,7 +206,7 @@ def main() -> int:
 
     failures = 0
     for src, want_names in CASES:
-        buf = ctypes.create_string_buffer(src, len(src))
+        buf = ctypes.create_string_buffer(src, len(src) + 4096)
         addr = ctypes.cast(buf, ctypes.c_void_p).value
         n = lib.selftest_full_strtab_count(addr, len(src))
         got_names = []

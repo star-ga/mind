@@ -103,7 +103,7 @@ def native_run_mod(lib) -> int:
     lib.selftest_native_elf_h.argtypes = [ctypes.c_int64, ctypes.c_int64, ctypes.c_int64]
 
     src = f"fn main() -> i64 {{\n    return {DIVIDEND} % {DIVISOR};\n}}\n".encode()
-    src_buf = ctypes.create_string_buffer(src, len(src))
+    src_buf = ctypes.create_string_buffer(src, len(src) + 4096)
     hash_buf = ctypes.create_string_buffer(bytes(32), 32)
     es = lib.selftest_native_elf_h(
         ctypes.cast(src_buf, ctypes.c_void_p).value,
@@ -141,7 +141,7 @@ def mlir_emit_mod(lib) -> int:
     lib.selftest_emit_mlir.argtypes = [ctypes.c_int64, ctypes.c_int64]
 
     src = b"fn m(a: i64, b: i64) -> i64 {\n    return a % b;\n}\n"
-    buf = ctypes.create_string_buffer(src, len(src))
+    buf = ctypes.create_string_buffer(src, len(src) + 4096)
     es = lib.selftest_emit_mlir(ctypes.cast(buf, ctypes.c_void_p).value, len(src))
     text = _read_es_buf(es)
 

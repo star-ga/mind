@@ -60,7 +60,7 @@ def build_check_elf(lib) -> bytes:
     driver = b"\n".join((_HERE / name).read_bytes() for name in CHECK_DRIVER_FILES)
     combined = std_blob + main + b"\n" + driver
     user_lo = len(std_blob)
-    sb = ctypes.create_string_buffer(combined, len(combined))
+    sb = ctypes.create_string_buffer(combined, len(combined) + 4096)
     hb = ctypes.create_string_buffer(_DUMMY_HASH, 32)
     es = lib.selftest_native_elf_hb(
         ctypes.cast(sb, ctypes.c_void_p).value,
@@ -168,8 +168,8 @@ def module_let_rows() -> list[tuple[str, str, dict[tuple[str, int], int], set[tu
 
 def core_reports(lib, src: str) -> set[tuple[str, int]]:
     """(code, start) that the four rule cores report, asked at each word of the program."""
-    text = ctypes.create_string_buffer(src.encode(), len(src))
-    std = ctypes.create_string_buffer(LET_STD, len(LET_STD))
+    text = ctypes.create_string_buffer(src.encode(), len(src) + 4096)
+    std = ctypes.create_string_buffer(LET_STD, len(LET_STD) + 4096)
     found = set()
     cores = (lib.selftest_tc_unknown_ident, lib.selftest_tc_unknown_call,
              lib.selftest_tc_undeclared_assign, lib.selftest_tc_fn_value_call)

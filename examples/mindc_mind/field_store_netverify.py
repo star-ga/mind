@@ -18,7 +18,7 @@ lib.selftest_native_elf_h.argtypes = [ctypes.c_int64] * 3
 rd = lambda a, o=0: ctypes.cast(a + o, ctypes.POINTER(ctypes.c_int64))[0]
 
 def run(s):
-    b = ctypes.create_string_buffer(s.encode(), len(s.encode()))
+    b = ctypes.create_string_buffer(s.encode(), len(s.encode()) + 4096)
     h = ctypes.create_string_buffer(bytes(32), 32)
     es = lib.selftest_native_elf_h(ctypes.cast(b, ctypes.c_void_p).value,
                                    len(s.encode()),

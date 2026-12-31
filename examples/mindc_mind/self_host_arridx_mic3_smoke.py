@@ -70,7 +70,7 @@ def nfn_mic3(src):
     fn.restype = ctypes.c_void_p
     fn.argtypes = [ctypes.c_int64] * 5
     sb = src.encode()
-    sc = ctypes.create_string_buffer(sb, len(sb))
+    sc = ctypes.create_string_buffer(sb, len(sb) + 4096)
     strbuf = ctypes.create_string_buffer(1 << 18)
     offs = (ctypes.c_int64 * 8192)()
     cc = (ctypes.c_int64 * 1)()
@@ -114,7 +114,7 @@ def run_native(prog: str, run_timeout: int = 8):
     None on fail-closed (empty ELF)."""
     combined = std_blob() + prog.encode()
     user_lo = len(std_blob())
-    sb = ctypes.create_string_buffer(combined, len(combined))
+    sb = ctypes.create_string_buffer(combined, len(combined) + 4096)
     es = _LIB.selftest_native_elf_u(
         ctypes.cast(sb, ctypes.c_void_p).value, len(combined), user_lo
     )

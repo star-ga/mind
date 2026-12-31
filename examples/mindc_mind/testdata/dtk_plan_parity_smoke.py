@@ -112,7 +112,7 @@ def load_lib() -> ctypes.CDLL:
 def mind_plan(lib: ctypes.CDLL, src: str) -> tuple[int, list[tuple[int, int]]]:
     """Run selftest_dtk_plan and decode [count | (id, reg_code)*count]."""
     data = src.encode()
-    sbuf = ctypes.create_string_buffer(data, len(data))
+    sbuf = ctypes.create_string_buffer(data, len(data) + 4096)
     out = ctypes.create_string_buffer(4096)
     rd = lambda off: ctypes.cast(ctypes.addressof(out) + off, ctypes.POINTER(ctypes.c_int64))[0]
     count = lib.selftest_dtk_plan(

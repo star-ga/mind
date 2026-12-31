@@ -53,7 +53,7 @@ def mind_native_elf(lib, src: str) -> bytes:
     fn.restype = ctypes.c_int64
     fn.argtypes = [ctypes.c_int64, ctypes.c_int64]
     enc = src.encode()
-    buf = ctypes.create_string_buffer(enc, len(enc))
+    buf = ctypes.create_string_buffer(enc, len(enc) + 4096)
     es = fn(ctypes.cast(buf, ctypes.c_void_p).value, len(enc))
     rd = lambda addr, o=0: ctypes.cast(addr + o, ctypes.POINTER(ctypes.c_int64))[0]
     sh = rd(es, 0)  # buf: String handle (addr/len/cap)
@@ -66,7 +66,7 @@ def mind_mic3(lib, src: str) -> bytes:
     fn.restype = ctypes.c_int64
     fn.argtypes = [ctypes.c_int64, ctypes.c_int64, ctypes.c_int64]
     enc = src.encode()
-    buf = ctypes.create_string_buffer(enc, len(enc))
+    buf = ctypes.create_string_buffer(enc, len(enc) + 4096)
     es = fn(ctypes.cast(buf, ctypes.c_void_p).value, len(enc), 0)
     rd = lambda addr, o=0: ctypes.cast(addr + o, ctypes.POINTER(ctypes.c_int64))[0]
     sh = rd(es, 0)

@@ -74,7 +74,7 @@ def main() -> int:
 
     failures = 0
     for src, want_params in CASES:
-        buf = ctypes.create_string_buffer(src, len(src))
+        buf = ctypes.create_string_buffer(src, len(src) + 4096)
         addr = ctypes.cast(buf, ctypes.c_void_p).value
         n = lib.selftest_param_type_count(addr, len(src))
         want_count = len(want_params)

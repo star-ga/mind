@@ -149,7 +149,7 @@ def _phdrs(elf: bytes):
 def mind_string_elf(lib, src: bytes) -> bytes:
     """Lower `src` through the pure-MIND native-ELF front-end (selftest_native_elf_h,
     dummy note) and return the emitted ELF bytes (empty on a fail-closed refusal)."""
-    src_buf = ctypes.create_string_buffer(src, len(src))
+    src_buf = ctypes.create_string_buffer(src, len(src) + 4096)
     hash_buf = ctypes.create_string_buffer(_DUMMY_HASH, 32)
     es = lib.selftest_native_elf_h(
         ctypes.cast(src_buf, ctypes.c_void_p).value,
