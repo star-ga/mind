@@ -5,6 +5,7 @@ runs in a fresh bounded process. Expectations are declared before execution.
 """
 from pathlib import Path
 import argparse, ctypes, hashlib, json, os, resource, struct, subprocess, sys
+import _selfhost_so  # noqa: F401  its import gives the library the empty header page, in the child too
 from _selfhost_sources import start_child
 HERE=Path(__file__).resolve().parent
 SCALARS=['i8','u8','i16','u16','i32','u32','i64','u64','isize','usize','f32','f64','bool']

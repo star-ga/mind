@@ -33,6 +33,7 @@ import resource
 import subprocess
 import sys
 
+import _selfhost_so  # noqa: F401  its import gives the library the empty header page, in the child too
 from _selfhost_sources import core_limit_argv
 
 MARK = "cf-oracle-child-ok"
