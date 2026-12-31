@@ -44,6 +44,10 @@ impl<'a> Question<'a> {
     }
 
     fn answer(&self, name: &str) -> Option<String> {
+        // Only a line `use a.Name;` gives a name two types: no other one is written down.
+        if !self.gives(name) {
+            return None;
+        }
         let known = self.answers.borrow().get(name).cloned();
         known.unwrap_or_else(|| {
             let answer = self.two_types(name).map(|two| text(name, &two));
