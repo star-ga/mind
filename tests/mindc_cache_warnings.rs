@@ -2,8 +2,8 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 
-//! A build that gave a warning about the program writes no cache object: each later build of the
-//! same sources compiles again and gives the warning again. A build with no warning is cached.
+//! A build that gave a warning about the program gives it again each time, also when the later
+//! build of the same sources comes out of the cache. A build with no warning is cached too.
 //!
 //! Gate: `cargo test --features "std-surface mlir-build cross-module-imports" --test mindc_cache_warnings`
 
@@ -22,7 +22,7 @@ use std::process::Output;
 
 use common::{require_mindc, run_build_captured};
 
-/// The type check warns `infinite_float` here, after the cache was read.
+/// The type check warns `infinite_float` here.
 const WARNS: &str = "fn main() -> i64 {
     let big: f64 = 1.5e400;
     if big > 1e308 {
@@ -50,20 +50,27 @@ fn said(output: &Output) -> String {
 }
 
 #[test]
-fn a_build_that_warned_is_not_served_from_the_cache() {
+fn a_build_that_warned_warns_again_out_of_the_cache() {
     let tmp = tempfile::tempdir().unwrap();
     make_project(tmp.path(), WARNS);
     let mindc = require_mindc();
-    let first = run_build_captured(&mindc, tmp.path(), &[]);
+    let first = run_build_captured(&mindc, tmp.path(), &["--out", "first"]);
     if !common::gate::compiled("mindc_cache_warnings", &first) {
         return;
     }
     assert!(said(&first).contains("infinite_float"), "{}", said(&first));
-    for _ in 0..2 {
-        let next = run_build_captured(&mindc, tmp.path(), &[]);
+    let warning = |output: &Output| {
+        let said = said(output);
+        let from = said.find("warning[").expect("a warning");
+        said[from..].to_string()
+    };
+    let bytes = |name: &str| fs::read(tmp.path().join(name)).unwrap();
+    for name in ["second", "third"] {
+        let next = run_build_captured(&mindc, tmp.path(), &["--out", name]);
         assert!(next.status.success(), "{}", said(&next));
-        assert!(said(&next).contains("infinite_float"), "{}", said(&next));
-        assert!(!said(&next).contains("[CACHE HIT]"), "{}", said(&next));
+        assert!(said(&next).contains("[CACHE HIT]"), "{}", said(&next));
+        assert_eq!(warning(&next), warning(&first));
+        assert_eq!(bytes(name), bytes("first"));
     }
 }
 
