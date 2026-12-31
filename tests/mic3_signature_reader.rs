@@ -248,9 +248,21 @@ fn nest(name: &str, depth: usize, typed: bool) -> Vec<u8> {
     file(instrs)
 }
 
+/// The reader and the emitter take a frame for each level. In a debug build 60 levels can need more
+/// than the 2 MiB of a test thread, so `run` has the stack that `mic3_parser_dos.rs` takes.
+fn on_a_deep_stack(run: fn()) {
+    let thread = std::thread::Builder::new().stack_size(64 << 20).spawn(run);
+    let end = thread.expect("a thread").join();
+    end.unwrap_or_else(|panic| std::panic::resume_unwind(panic));
+}
+
 /// One name of 256 KiB, 60 functions nested in each other: the scoped names are 470 MB.
 #[test]
 fn nested_functions_without_a_record_build_no_scoped_name() {
+    on_a_deep_stack(no_scoped_name_without_a_record);
+}
+
+fn no_scoped_name_without_a_record() {
     let _alone = alone();
     let bytes = nest(&"n".repeat(1 << 18), 60, false);
     let (count, peak) = peak_of(|| {
@@ -267,6 +279,10 @@ fn nested_functions_without_a_record_build_no_scoped_name() {
 
 #[test]
 fn scoped_names_that_unfold_past_the_file_are_refused() {
+    on_a_deep_stack(unfolded_scoped_names_are_refused);
+}
+
+fn unfolded_scoped_names_are_refused() {
     let _alone = alone();
     let name = "n".repeat(1 << 18);
     let bytes = nest(&name, 60, true);

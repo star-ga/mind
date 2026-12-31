@@ -293,7 +293,7 @@ fn a_small_program_stays_below_its_fixed_mark() {
             "matmul",
             "let a: Tensor[f32,(10,20)] = 1;\nlet b: Tensor[f32,(20,30)] = 1;\n\
              tensor.matmul(a, b)\n",
-            518,
+            if cfg!(windows) { 519 } else { 518 }, // Windows: its own count of 31 Dec 2026
         ),
         (
             "mlp",

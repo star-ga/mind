@@ -361,8 +361,7 @@ fn a_loop_body_binding_shadowing_an_enclosing_name_is_refused() {
 
 #[test]
 fn the_first_probe_names_the_inner_binding_line() {
-    // A `for` variable that declares a name again is never a proven shape, so this
-    // stays a refusal whatever compiler runs.
+    // A `for` variable that declares a name again is never proven: every compiler refuses it.
     let (_, src, _) = LOOP_BODY_SHADOW_CASES
         .iter()
         .find(|case| case.0 == "nested_for_same_variable")
@@ -374,8 +373,8 @@ fn the_first_probe_names_the_inner_binding_line() {
     );
 }
 
-/// Shapes the guard must NOT refuse. Each builds natively and exits with the
-/// value the MLIR build of the same source exits with (measured).
+/// Shapes that build natively and exit with the value of the MLIR build of the same source
+/// (measured). A proven shadow among them needs a compiler that scopes nested bindings.
 const LOOP_BODY_SHADOW_CONTROLS: &[(&str, &str, i32)] = &[
     (
         // The `let` of the body of a range `for` is a name of its own: native 5, MLIR 5.
@@ -392,8 +391,7 @@ const LOOP_BODY_SHADOW_CONTROLS: &[(&str, &str, i32)] = &[
         30,
     ),
     (
-        // A parameter re-declared at the function's top level (one frame with
-        // the parameters), then written from a nested `if`: native 40, MLIR 40.
+        // A parameter re-declared in its own frame, written from a nested `if`: 40 on both.
         "param_redeclared_at_function_top",
         "fn f(x: i64, c: i64) -> i64 {\n    let mut x: i64 = x + 1;\n    if c == 1 {\n        \
          if c == 1 {\n            x = 40;\n        }\n    }\n    return x;\n}\n\
@@ -401,8 +399,7 @@ const LOOP_BODY_SHADOW_CONTROLS: &[(&str, &str, i32)] = &[
         40,
     ),
     (
-        // A same-frame re-declaration, then a loop inside a nested `if` that
-        // writes the name: native 9, MLIR 9.
+        // A same-frame re-declaration, written by a loop inside a nested `if`: 9 on both.
         "same_frame_redeclare_loop_in_nested_if",
         "fn main() -> i64 {\n    let mut x: i64 = 5;\n    let mut x: i64 = x + 2;\n    \
          let c: i64 = 1;\n    let mut k: i64 = 0;\n    if c == 1 {\n        if c == 1 {\n            \
@@ -410,8 +407,7 @@ const LOOP_BODY_SHADOW_CONTROLS: &[(&str, &str, i32)] = &[
         9,
     ),
     (
-        // Sibling `if` blocks binding the same name, no outer binding, written
-        // from a nested `if` and a nested loop: native 29, MLIR 29.
+        // Sibling `if` blocks bind one name, written from a nested `if` and a loop: 29 on both.
         "sibling_if_blocks_same_name",
         "fn main() -> i64 {\n    let c: i64 = 1;\n    let mut s: i64 = 0;\n    if c == 1 {\n        \
          let mut t: i64 = 3;\n        if c == 1 {\n            t = t + 4;\n        }\n        \
@@ -466,12 +462,16 @@ const LOOP_BODY_SHADOW_CONTROLS: &[(&str, &str, i32)] = &[
 #[test]
 fn same_frame_redeclarations_and_new_loop_locals_still_build_and_run() {
     for (name, src, expected) in LOOP_BODY_SHADOW_CONTROLS {
+        let proven = PROVEN_SHADOW_MLIR_EXIT.iter().any(|(n, _)| n == name);
+        if proven && !compiler_scopes_nested_bindings() {
+            assert_refused(name, src, "native.loop_body_shadow");
+            continue;
+        }
         let p = Project::new(name);
         p.write("src/main.mind", src);
         let (code, stderr, bytes) = p.build_native("src/main.mind");
         assert_eq!(code, 0, "{name}: control must build:\n{stderr}");
-        let bytes = bytes.expect("artifact");
-        assert_native_result(&p, &bytes, *expected, name);
+        assert_native_result(&p, &bytes.expect("artifact"), *expected, name);
     }
 }
 
