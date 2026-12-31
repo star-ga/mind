@@ -81,6 +81,7 @@ impl Decls {
         env: &Env,
     ) {
         self.place_stored(declared, fact, value, env);
+        self.whole_at_float(declared, value, env);
         if !self.refuses_other_type(declared, (value, fact), env, Judge::Kinds) {
             self.judge_value(declared, (value, fact), env, Read::Wrong);
         }
@@ -109,6 +110,7 @@ impl Decls {
 
     fn stores_and_judges(&self, declared: &Fact, value: &Node, env: &Env, most: Read) -> bool {
         let stored = self.stores_contradiction(declared, value, env);
+        self.whole_at_float(declared, value, env);
         // Only the place of a value with parts reads the value again.
         if !matches!(declared, Fact::NotStr(_) | Fact::Any) {
             let found = self.value_for(declared, value, env);

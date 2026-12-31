@@ -85,6 +85,11 @@ impl Typer<'_> {
         let owner = Ty::Is(self.decls.resolve(&TypeAnn::Named(name.to_string())));
         for field in fields {
             let want = self.wanted_field(&owner, &field.name);
+            let place = match self.field(&owner, &field.name) {
+                Ty::No => self.payload_of(name, |name, _| name == Some(field.name.as_str())),
+                place => place,
+            };
+            self.whole_typed(&field.value, Some(&place.ann()));
             let ty = self.at(&mut field.value, want.as_ref());
             if name.starts_with("__clenv_") && !self.numbers(&ty).is_empty() {
                 let at = (name.to_string(), field.name.clone());
@@ -127,6 +132,7 @@ impl Typer<'_> {
                 // grows is not: no build stores a float in it.
                 let fixed = matches!(list, Ty::Is(TypeAnn::Array { .. }));
                 let of = element(list.clone());
+                self.whole_count(index);
                 self.expr(index);
                 self.whole_part(value, &list);
                 let ty = self.at(value, variants::written(&of));

@@ -382,7 +382,10 @@ impl Decls {
                 let at = args.first().filter(|_| matches!(&**method, "get" | "set"));
                 found.or_else(|| self.index(receiver, at?, env))
             }
-            _ => self.on_operands(node, env),
+            _ => {
+                self.whole_beside_float(node, env);
+                self.on_operands(node, env)
+            }
         }
     }
 

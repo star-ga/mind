@@ -147,6 +147,9 @@ impl Decls {
             return self.misplace(Some((text.to_string(), false)), value.span());
         }
         if !declared {
+            if self.is_float_store(name, value, env) {
+                out.float_stores.insert(site);
+            }
             self.judge_second(site, (value, &assigned), env);
         }
         let contradicts = declared && self.slot_contradiction(&bound.fact, value, env);

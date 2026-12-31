@@ -248,6 +248,9 @@ impl<'a> Walk<'a> {
             } => {
                 // The place of the value is judged for each name: a held integer has its warning.
                 let mut fact = self.decls.let_fact(ann.as_ref(), value, &env);
+                if ann.is_none() {
+                    fact = self.decls.named_fact(name, fact, value, &env);
+                }
                 if self.words.contains(&site(name)) {
                     fact = self.decls.word_fact(value, &env).unwrap_or(fact);
                 }
@@ -258,6 +261,8 @@ impl<'a> Walk<'a> {
                 let kept = (!mutable).then_some(&**value);
                 self.decls
                     .note_whole(&mut next, name, ann.as_ref(), (kept, None));
+                self.decls
+                    .note_whole_name(&mut next, name, ann.as_ref(), (value, &env));
                 self.push_next(stmts, index, next, &scope, bind);
                 self.push_node(value, env, &scope);
             }
@@ -355,6 +360,7 @@ impl<'a> Walk<'a> {
                 let mut row = env.clone();
                 self.decls
                     .note_whole(&mut row, var, None, (None, Some(collection)));
+                self.decls.note_held_row(&mut row, var, collection, &env);
                 self.loop_body(body, var, (fact, says), &row, &scope);
                 self.push_node(collection, env, &scope);
             }

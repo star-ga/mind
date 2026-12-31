@@ -26,6 +26,7 @@ impl Typer<'_> {
         // An assignment may show that a literal binding is a `u64`: then type the body again.
         self.unsigned.clear();
         self.mixed.marks.start(&fd.body);
+        self.float.held.start();
         self.plain.clear();
         self.widened.clear();
         self.mixed.low_payloads.clear();
@@ -48,6 +49,10 @@ impl Typer<'_> {
                 self.mark(&param.name, |bound| {
                     (bound.half, bound.single) = (half, true)
                 });
+            }
+            if let Some(last) = body.last() {
+                let place = self.result.clone();
+                self.whole_typed(last, place.as_ref());
             }
             let ty = self.stmts(&mut body, Read::Caller, result.as_ref());
             self.last_value(&mut body, &ty);
@@ -78,6 +83,8 @@ impl Typer<'_> {
         else {
             return Ty::No;
         };
+        self.whole_count(start);
+        self.whole_count(end);
         let ty = self.bounds(start, end);
         let ty = counter(start, ty);
         self.count_wide(start);

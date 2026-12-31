@@ -49,6 +49,7 @@ impl Typer<'_> {
                 let wanted = want.map(variants::list_of);
                 self.lend(receiver);
                 let of = self.at(receiver, wanted.as_ref());
+                self.whole_count(index);
                 self.expr(index);
                 element(of)
             }
@@ -156,6 +157,12 @@ impl Typer<'_> {
             let param = found.and_then(|found| found.params.get(at));
             if param.is_some_and(|param| Ty::of(param).int().is_some()) {
                 self.whole_place(arg);
+            } else {
+                self.whole_typed(arg, param);
+            }
+            if first_kept == 0 {
+                let place = self.payload_of(callee, |_, part| part == at);
+                self.whole_typed(arg, Some(&place.ann()));
             }
             types.push(self.at(arg, wants.get(at)));
         }
