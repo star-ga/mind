@@ -150,6 +150,18 @@ pub(crate) fn blank_comments(input: &str) -> String {
     Code::new(input).text.into_owned()
 }
 
+/// `input` with each comment and each text blanked: the words that are code.
+#[cfg(all(feature = "cross-module-imports", feature = "std-surface"))]
+pub(crate) fn blank_comments_and_texts(input: &str) -> String {
+    let mut out = input.as_bytes().to_vec();
+    scan_regions(input.as_bytes(), |region| {
+        if let Region::Comment(start, end) | Region::Str(start, end) = region {
+            out[start..end].fill(b' ');
+        }
+    });
+    String::from_utf8(out).unwrap_or_else(|_| input.to_string())
+}
+
 /// Add a record for each blank line that does not start inside a string, in source order.
 fn collect_blank_lines(bytes: &[u8], strings: &[(usize, usize)], records: &mut Vec<Trivia>) {
     let mut strings = strings.iter().peekable();

@@ -32,7 +32,7 @@ mod own_lets;
 pub(crate) mod own_type_params;
 mod patterns;
 pub(crate) mod place;
-mod record_let;
+pub(crate) mod record_let;
 mod scoped_names;
 #[allow(unused_imports)] // `is_inner` is a question of the native lane
 pub(crate) use scoped_names::{as_written, is_inner, root};

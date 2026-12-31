@@ -58,6 +58,14 @@ pub(super) fn resolve(table: &mut ModuleTable, parsed: &[(String, &Module)]) {
     }
 }
 
+/// Do `items` declare a struct or an enum `of`?
+pub(super) fn declares_type(items: &[&Node], of: &str) -> bool {
+    items.iter().any(|item| match item {
+        Node::StructDef { name, .. } | Node::EnumDef { name, .. } => name == of,
+        _ => false,
+    })
+}
+
 fn collect(table: &ModuleTable, items: &[Node], local: &LocalTypeAliases, scope: &mut Scope) {
     for item in items {
         match item {

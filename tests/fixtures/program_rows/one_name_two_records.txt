@@ -1,0 +1,1491 @@
+# The bare name of a record as a type, where a line `use pa.R;` gives it and the program has another
+# `R` with other fields in the file `qa`. Release 0.10.8 took `qa.R` for it without a word in a build.
+# One section is one program, read by tests/program_rows_run.rs.
+
+=== let | refused E2002 | it means two records here, `pa.R` and `qa.R`
+import std.vec;
+use pa.R;
+import qa;
+fn main() -> i64 { let r: R = qa.qone(); print(r.x); return 0; }
+--- pa
+import std.vec;
+pub struct R { x: i64, y: i64 }
+pub fn pone() -> R { return R { x: 30, y: 40 }; }
+pub fn plist() -> Vec<R> { return vec_push(vec_new(), pone()); }
+--- qa
+import std.vec;
+pub struct R { y: i64, x: i64 }
+pub fn qone() -> R { return R { x: 10, y: 20 }; }
+pub fn qlist() -> Vec<R> { return vec_push(vec_new(), qone()); }
+pub fn number() -> i64 { return 5; }
+
+=== parameter | refused E2002 | it means two records here, `pa.R` and `qa.R`
+import std.vec;
+use pa.R;
+import qa;
+fn f(r: R) -> i64 { return r.x; }
+fn main() -> i64 { print(f(qa.qone())); return 0; }
+--- pa
+import std.vec;
+pub struct R { x: i64, y: i64 }
+pub fn pone() -> R { return R { x: 30, y: 40 }; }
+pub fn plist() -> Vec<R> { return vec_push(vec_new(), pone()); }
+--- qa
+import std.vec;
+pub struct R { y: i64, x: i64 }
+pub fn qone() -> R { return R { x: 10, y: 20 }; }
+pub fn qlist() -> Vec<R> { return vec_push(vec_new(), qone()); }
+pub fn number() -> i64 { return 5; }
+
+=== element_of_a_parameter | refused E2002 | release 0.10.8 took it for `qa.R`
+import std.vec;
+use pa.R;
+import qa;
+fn f(v: Vec<R>) -> i64 { let mut z = 0; for p in v { z = p.x; } return z; }
+fn main() -> i64 { print(f(qa.qlist())); return 0; }
+--- pa
+import std.vec;
+pub struct R { x: i64, y: i64 }
+pub fn pone() -> R { return R { x: 30, y: 40 }; }
+pub fn plist() -> Vec<R> { return vec_push(vec_new(), pone()); }
+--- qa
+import std.vec;
+pub struct R { y: i64, x: i64 }
+pub fn qone() -> R { return R { x: 10, y: 20 }; }
+pub fn qlist() -> Vec<R> { return vec_push(vec_new(), qone()); }
+pub fn number() -> i64 { return 5; }
+
+=== result | refused E2002 | it means two records here, `pa.R` and `qa.R`
+import std.vec;
+use pa.R;
+import qa;
+fn f() -> R { return qa.qone(); }
+fn main() -> i64 { print(f().x); return 0; }
+--- pa
+import std.vec;
+pub struct R { x: i64, y: i64 }
+pub fn pone() -> R { return R { x: 30, y: 40 }; }
+pub fn plist() -> Vec<R> { return vec_push(vec_new(), pone()); }
+--- qa
+import std.vec;
+pub struct R { y: i64, x: i64 }
+pub fn qone() -> R { return R { x: 10, y: 20 }; }
+pub fn qlist() -> Vec<R> { return vec_push(vec_new(), qone()); }
+pub fn number() -> i64 { return 5; }
+
+=== field | refused E2002 | it means two records here, `pa.R` and `qa.R`
+import std.vec;
+use pa.R;
+import qa;
+struct H { r: R }
+fn main() -> i64 { let h = H { r: qa.qone() }; print(h.r.x); return 0; }
+--- pa
+import std.vec;
+pub struct R { x: i64, y: i64 }
+pub fn pone() -> R { return R { x: 30, y: 40 }; }
+pub fn plist() -> Vec<R> { return vec_push(vec_new(), pone()); }
+--- qa
+import std.vec;
+pub struct R { y: i64, x: i64 }
+pub fn qone() -> R { return R { x: 10, y: 20 }; }
+pub fn qlist() -> Vec<R> { return vec_push(vec_new(), qone()); }
+pub fn number() -> i64 { return 5; }
+
+=== part_of_an_enum | refused E2002 | it means two records here, `pa.R` and `qa.R`
+import std.vec;
+use pa.R;
+import qa;
+enum E { A(R), B }
+fn main() -> i64 { print(match E::A(qa.qone()) { E::A(r) => 1, E::B => 2 }); return 0; }
+--- pa
+import std.vec;
+pub struct R { x: i64, y: i64 }
+pub fn pone() -> R { return R { x: 30, y: 40 }; }
+pub fn plist() -> Vec<R> { return vec_push(vec_new(), pone()); }
+--- qa
+import std.vec;
+pub struct R { y: i64, x: i64 }
+pub fn qone() -> R { return R { x: 10, y: 20 }; }
+pub fn qlist() -> Vec<R> { return vec_push(vec_new(), qone()); }
+pub fn number() -> i64 { return 5; }
+
+=== cast | refused E2002 | it means two records here, `pa.R` and `qa.R`
+import std.vec;
+use pa.R;
+import qa;
+fn main() -> i64 { for p in qa.qlist() { let r = p as R; print(r.x); } return 0; }
+--- pa
+import std.vec;
+pub struct R { x: i64, y: i64 }
+pub fn pone() -> R { return R { x: 30, y: 40 }; }
+pub fn plist() -> Vec<R> { return vec_push(vec_new(), pone()); }
+--- qa
+import std.vec;
+pub struct R { y: i64, x: i64 }
+pub fn qone() -> R { return R { x: 10, y: 20 }; }
+pub fn qlist() -> Vec<R> { return vec_push(vec_new(), qone()); }
+pub fn number() -> i64 { return 5; }
+
+=== alias | refused E2002 | it means two records here, `pa.R` and `qa.R`
+import std.vec;
+use pa.R;
+import qa;
+type W = R;
+fn main() -> i64 { let r: W = qa.qone(); print(r.x); return 0; }
+--- pa
+import std.vec;
+pub struct R { x: i64, y: i64 }
+pub fn pone() -> R { return R { x: 30, y: 40 }; }
+pub fn plist() -> Vec<R> { return vec_push(vec_new(), pone()); }
+--- qa
+import std.vec;
+pub struct R { y: i64, x: i64 }
+pub fn qone() -> R { return R { x: 10, y: 20 }; }
+pub fn qlist() -> Vec<R> { return vec_push(vec_new(), qone()); }
+pub fn number() -> i64 { return 5; }
+
+=== element_of_an_array | refused E2002 | it means two records here, `pa.R` and `qa.R`
+import std.vec;
+use pa.R;
+import qa;
+fn main() -> i64 { let v: array<R> = []; print(v.len()); return 0; }
+--- pa
+import std.vec;
+pub struct R { x: i64, y: i64 }
+pub fn pone() -> R { return R { x: 30, y: 40 }; }
+pub fn plist() -> Vec<R> { return vec_push(vec_new(), pone()); }
+--- qa
+import std.vec;
+pub struct R { y: i64, x: i64 }
+pub fn qone() -> R { return R { x: 10, y: 20 }; }
+pub fn qlist() -> Vec<R> { return vec_push(vec_new(), qone()); }
+pub fn number() -> i64 { return 5; }
+
+=== two_calls_deep | refused E2002 | it means two records here, `pa.R` and `qa.R`
+import std.vec;
+use pa.R;
+import qa;
+fn f(v: Vec<R>) -> i64 { return 1; }
+fn g(n: i64) -> i64 { let r: i64 = n; return r; }
+fn main() -> i64 { print(1); return 0; }
+--- pa
+import std.vec;
+pub struct R { x: i64, y: i64 }
+pub fn pone() -> R { return R { x: 30, y: 40 }; }
+pub fn plist() -> Vec<R> { return vec_push(vec_new(), pone()); }
+--- qa
+import std.vec;
+pub struct R { y: i64, x: i64 }
+pub fn qone() -> R { return R { x: 10, y: 20 }; }
+pub fn qlist() -> Vec<R> { return vec_push(vec_new(), qone()); }
+pub fn number() -> i64 { return 5; }
+
+=== the_import_first | refused E2002 | release 0.10.8 took it for `qa.R`
+import qa;
+use pa.R;
+fn main() -> i64 { let r: R = qa.qone(); print(r.x); return 0; }
+--- pa
+import std.vec;
+pub struct R { x: i64, y: i64 }
+pub fn pone() -> R { return R { x: 30, y: 40 }; }
+pub fn plist() -> Vec<R> { return vec_push(vec_new(), pone()); }
+--- qa
+import std.vec;
+pub struct R { y: i64, x: i64 }
+pub fn qone() -> R { return R { x: 10, y: 20 }; }
+pub fn qlist() -> Vec<R> { return vec_push(vec_new(), qone()); }
+pub fn number() -> i64 { return 5; }
+
+=== the_other_way_round | refused E2002 | release 0.10.8 took it for `pa.R`
+use qa.R;
+import pa;
+fn main() -> i64 { let r: R = pa.pone(); print(r.x); return 0; }
+--- pa
+import std.vec;
+pub struct R { x: i64, y: i64 }
+pub fn pone() -> R { return R { x: 30, y: 40 }; }
+pub fn plist() -> Vec<R> { return vec_push(vec_new(), pone()); }
+--- qa
+import std.vec;
+pub struct R { y: i64, x: i64 }
+pub fn qone() -> R { return R { x: 10, y: 20 }; }
+pub fn qlist() -> Vec<R> { return vec_push(vec_new(), qone()); }
+pub fn number() -> i64 { return 5; }
+
+=== a_function_of_the_file | refused E2002 | write the record of the value, `pa.R` with `import pa;` or `qa.R` with `import qa;`
+use pa.R;
+use pa.pone;
+use qa.number;
+fn main() -> i64 { let r: R = pone(); print(r.x + number()); return 0; }
+--- pa
+import std.vec;
+pub struct R { x: i64, y: i64 }
+pub fn pone() -> R { return R { x: 30, y: 40 }; }
+pub fn plist() -> Vec<R> { return vec_push(vec_new(), pone()); }
+--- qa
+import std.vec;
+pub struct R { y: i64, x: i64 }
+pub fn qone() -> R { return R { x: 10, y: 20 }; }
+pub fn qlist() -> Vec<R> { return vec_push(vec_new(), qone()); }
+pub fn number() -> i64 { return 5; }
+
+=== both_files_whole | refused E2002 | write the record of the value, `pa.R` with `import pa;` or `qa.R` with `import qa;`
+use pa.R;
+import pa;
+import qa;
+fn main() -> i64 { let r: R = pa.pone(); print(r.x); return 0; }
+--- pa
+import std.vec;
+pub struct R { x: i64, y: i64 }
+pub fn pone() -> R { return R { x: 30, y: 40 }; }
+pub fn plist() -> Vec<R> { return vec_push(vec_new(), pone()); }
+--- qa
+import std.vec;
+pub struct R { y: i64, x: i64 }
+pub fn qone() -> R { return R { x: 10, y: 20 }; }
+pub fn qlist() -> Vec<R> { return vec_push(vec_new(), qone()); }
+pub fn number() -> i64 { return 5; }
+
+=== without_pub | refused E2002 | release 0.10.8 took it for `qa.R`
+import std.vec;
+use pa.R;
+import qa;
+fn main() -> i64 { let r: R = qa.qone(); print(r.x); return 0; }
+--- pa
+import std.vec;
+pub struct R { x: i64, y: i64 }
+pub fn pone() -> R { return R { x: 30, y: 40 }; }
+pub fn plist() -> Vec<R> { return vec_push(vec_new(), pone()); }
+--- qa
+import std.vec;
+struct R { y: i64, x: i64 }
+pub fn qone() -> R { return R { x: 10, y: 20 }; }
+pub fn qlist() -> Vec<R> { return vec_push(vec_new(), qone()); }
+pub fn number() -> i64 { return 5; }
+
+=== one_field_more | refused E2002 | it means two records here, `pa.R` and `qa.R`
+import std.vec;
+use pa.R;
+import qa;
+fn main() -> i64 { let r: R = qa.qone(); print(r.x); return 0; }
+--- pa
+import std.vec;
+pub struct R { x: i64, y: i64 }
+pub fn pone() -> R { return R { x: 30, y: 40 }; }
+pub fn plist() -> Vec<R> { return vec_push(vec_new(), pone()); }
+--- qa
+import std.vec;
+pub struct R { y: i64, x: i64, z: i64 }
+pub fn qone() -> R { return R { x: 10, y: 20, z: 1 }; }
+pub fn qlist() -> Vec<R> { return vec_push(vec_new(), qone()); }
+pub fn number() -> i64 { return 5; }
+
+=== a_field_of_another_type | refused E2002 | it means two records here, `pa.R` and `qa.R`
+import std.vec;
+use pa.R;
+import qa;
+fn main() -> i64 { let r: R = qa.qone(); print(r.y); return 0; }
+--- pa
+import std.vec;
+pub struct R { x: i64, y: i64 }
+pub fn pone() -> R { return R { x: 30, y: 40 }; }
+pub fn plist() -> Vec<R> { return vec_push(vec_new(), pone()); }
+--- qa
+import std.vec;
+pub struct R { x: i64, y: u8 }
+pub fn qone() -> R { return R { x: 10, y: 20 }; }
+pub fn qlist() -> Vec<R> { return vec_push(vec_new(), qone()); }
+pub fn number() -> i64 { return 5; }
+
+=== a_record_inside_with_other_fields | refused E2002 | it means two records here, `pa.R` and `qa.R`
+import std.vec;
+use pa.R;
+import qa;
+fn main() -> i64 { let r: R = qa.qone(); print(r.n.a); return 0; }
+--- pa
+pub struct N { a: i64, b: i64 }
+pub struct R { n: N, x: i64 }
+pub fn pone() -> R { return R { n: N { a: 7, b: 2 }, x: 1 }; }
+pub fn other() -> i64 { return 5; }
+--- qa
+pub struct N { b: i64, a: i64 }
+pub struct R { n: N, x: i64 }
+pub fn qone() -> R { return R { n: N { a: 8, b: 2 }, x: 1 }; }
+pub fn number() -> i64 { return 5; }
+
+=== a_record_inside_with_the_same_fields | prints 8
+import std.vec;
+use pa.R;
+import qa;
+fn main() -> i64 { let r: R = qa.qone(); print(r.n.a); return 0; }
+--- pa
+pub struct N { a: i64, b: i64 }
+pub struct R { n: N, x: i64 }
+pub fn pone() -> R { return R { n: N { a: 7, b: 2 }, x: 1 }; }
+pub fn other() -> i64 { return 5; }
+--- qa
+pub struct N { a: i64, b: i64 }
+pub struct R { n: N, x: i64 }
+pub fn qone() -> R { return R { n: N { a: 8, b: 2 }, x: 1 }; }
+pub fn number() -> i64 { return 5; }
+
+=== the_same_fields | prints 10 30
+use pa.R;
+import pa;
+import qa;
+fn main() -> i64 { let r: R = qa.qone(); let s: R = pa.pone(); print(r.x); print(s.x); return 0; }
+--- pa
+import std.vec;
+pub struct R { x: i64, y: i64 }
+pub fn pone() -> R { return R { x: 30, y: 40 }; }
+pub fn plist() -> Vec<R> { return vec_push(vec_new(), pone()); }
+--- qa
+import std.vec;
+pub struct R { x: i64, y: i64 }
+pub fn qone() -> R { return R { x: 10, y: 20 }; }
+pub fn qlist() -> Vec<R> { return vec_push(vec_new(), qone()); }
+pub fn number() -> i64 { return 5; }
+
+=== the_own_record | prints 1
+import std.vec;
+use pa.R;
+import qa;
+struct R { k: i64, x: i64 }
+fn main() -> i64 { let r: R = R { x: 1, k: 2 }; print(r.x); return 0; }
+--- pa
+import std.vec;
+pub struct R { x: i64, y: i64 }
+pub fn pone() -> R { return R { x: 30, y: 40 }; }
+pub fn plist() -> Vec<R> { return vec_push(vec_new(), pone()); }
+--- qa
+import std.vec;
+pub struct R { y: i64, x: i64 }
+pub fn qone() -> R { return R { x: 10, y: 20 }; }
+pub fn qlist() -> Vec<R> { return vec_push(vec_new(), qone()); }
+pub fn number() -> i64 { return 5; }
+
+=== a_literal_alone | prints 3 5
+import std.vec;
+use pa.R;
+import qa;
+fn main() -> i64 { let r = R { x: 3, y: 4 }; print(r.x); print(qa.number()); return 0; }
+--- pa
+import std.vec;
+pub struct R { x: i64, y: i64 }
+pub fn pone() -> R { return R { x: 30, y: 40 }; }
+pub fn plist() -> Vec<R> { return vec_push(vec_new(), pone()); }
+--- qa
+import std.vec;
+pub struct R { y: i64, x: i64 }
+pub fn qone() -> R { return R { x: 10, y: 20 }; }
+pub fn qlist() -> Vec<R> { return vec_push(vec_new(), qone()); }
+pub fn number() -> i64 { return 5; }
+
+=== a_file_that_no_file_imports | prints 30
+use pa.R;
+use pa.pone;
+fn main() -> i64 { let r: R = pone(); print(r.x); return 0; }
+--- pa
+import std.vec;
+pub struct R { x: i64, y: i64 }
+pub fn pone() -> R { return R { x: 30, y: 40 }; }
+pub fn plist() -> Vec<R> { return vec_push(vec_new(), pone()); }
+--- qa
+import std.vec;
+pub struct R { y: i64, x: i64 }
+pub fn qone() -> R { return R { x: 10, y: 20 }; }
+pub fn qlist() -> Vec<R> { return vec_push(vec_new(), qone()); }
+pub fn number() -> i64 { return 5; }
+
+=== a_far_record_that_stays_inside | prints 30 10
+import std.vec;
+use pa.R;
+use pa.pone;
+import qb;
+fn main() -> i64 { let r: R = pone(); print(r.x); print(qb.far()); return 0; }
+--- pa
+import std.vec;
+pub struct R { x: i64, y: i64 }
+pub fn pone() -> R { return R { x: 30, y: 40 }; }
+pub fn plist() -> Vec<R> { return vec_push(vec_new(), pone()); }
+--- qa
+import std.vec;
+pub struct R { y: i64, x: i64 }
+pub fn qone() -> R { return R { x: 10, y: 20 }; }
+pub fn qlist() -> Vec<R> { return vec_push(vec_new(), qone()); }
+pub fn number() -> i64 { return 5; }
+--- qb
+import qa;
+pub fn far() -> i64 { let r = qa.qone(); return r.x; }
+
+=== a_far_file_that_names_the_first_one | prints 30 40
+import std.vec;
+use pa.R;
+use pa.pone;
+import qb;
+fn main() -> i64 { let r: R = pone(); print(r.x); print(qb.sum(r)); return 0; }
+--- pa
+import std.vec;
+pub struct R { x: i64, y: i64 }
+pub fn pone() -> R { return R { x: 30, y: 40 }; }
+pub fn plist() -> Vec<R> { return vec_push(vec_new(), pone()); }
+--- qa
+import std.vec;
+pub struct R { y: i64, x: i64 }
+pub fn qone() -> R { return R { x: 10, y: 20 }; }
+pub fn qlist() -> Vec<R> { return vec_push(vec_new(), qone()); }
+pub fn number() -> i64 { return 5; }
+--- qb
+import pa;
+import qa;
+pub fn sum(r: pa.R) -> i64 { let q = qa.qone(); return r.x + q.x; }
+
+=== a_far_file_with_an_enum_result | prints 30 10
+import std.vec;
+use pa.R;
+use pa.pone;
+import qb;
+fn main() -> i64 { let r: R = pone(); print(r.x); print(qb.far()); return 0; }
+--- pa
+import std.vec;
+pub struct R { x: i64, y: i64 }
+pub fn pone() -> R { return R { x: 30, y: 40 }; }
+pub fn plist() -> Vec<R> { return vec_push(vec_new(), pone()); }
+--- qa
+import std.vec;
+pub struct R { y: i64, x: i64 }
+pub fn qone() -> R { return R { x: 10, y: 20 }; }
+pub fn qlist() -> Vec<R> { return vec_push(vec_new(), qone()); }
+pub fn number() -> i64 { return 5; }
+--- qb
+import qa;
+pub enum Result { Good, Bad }
+pub fn state() -> Result { return Result::Good; }
+pub fn far() -> i64 { let r = qa.qone(); return r.x; }
+
+=== a_far_file_with_private_functions | prints 30 10
+import std.vec;
+use pa.R;
+use pa.pone;
+import qb;
+fn main() -> i64 { let r: R = pone(); print(r.x); print(qb.far()); return 0; }
+--- pa
+import std.vec;
+pub struct R { x: i64, y: i64 }
+pub fn pone() -> R { return R { x: 30, y: 40 }; }
+pub fn plist() -> Vec<R> { return vec_push(vec_new(), pone()); }
+--- qa
+import std.vec;
+pub struct R { y: i64, x: i64 }
+pub fn qone() -> R { return R { x: 10, y: 20 }; }
+pub fn qlist() -> Vec<R> { return vec_push(vec_new(), qone()); }
+pub fn number() -> i64 { return 5; }
+--- qb
+import qa;
+fn inner() -> qa.R { return qa.qone(); }
+pub fn far() -> i64 { let r = inner(); return r.x; }
+
+=== a_private_record_in_private_code | prints 30 10
+use pa.R;
+use pa.pone;
+use qa.far;
+fn main() -> i64 { let r: R = pone(); print(r.x); print(far()); return 0; }
+--- pa
+import std.vec;
+pub struct R { x: i64, y: i64 }
+pub fn pone() -> R { return R { x: 30, y: 40 }; }
+pub fn plist() -> Vec<R> { return vec_push(vec_new(), pone()); }
+--- qa
+struct R { y: i64, x: i64 }
+fn inner() -> R { return R { x: 10, y: 20 }; }
+pub fn far() -> i64 { let r = inner(); return r.x; }
+
+=== a_far_type_beside_the_record | prints 30 2
+import std.vec;
+use pa.R;
+use pa.pone;
+import qb;
+fn main() -> i64 { let r: R = pone(); print(r.x); print(qb.far().k); return 0; }
+--- pa
+import std.vec;
+pub struct R { x: i64, y: i64 }
+pub fn pone() -> R { return R { x: 30, y: 40 }; }
+pub fn plist() -> Vec<R> { return vec_push(vec_new(), pone()); }
+--- qa
+import std.vec;
+pub struct R { y: i64, x: i64 }
+pub fn qone() -> R { return R { x: 10, y: 20 }; }
+pub fn qlist() -> Vec<R> { return vec_push(vec_new(), qone()); }
+pub fn number() -> i64 { return 5; }
+pub struct C { k: i64 }
+--- qb
+import qa;
+pub fn far() -> qa.C { return qa.C { k: 2 }; }
+
+=== a_pattern_of_a_let | prints 30 40 70
+use pa.R;
+use pa.pone;
+import qa;
+fn main() -> i64 { let R { x, y } = pone(); print(x); print(y); print(match pone() { R { x, y } => x + y }); return 0; }
+--- pa
+import std.vec;
+pub struct R { x: i64, y: i64 }
+pub fn pone() -> R { return R { x: 30, y: 40 }; }
+pub fn plist() -> Vec<R> { return vec_push(vec_new(), pone()); }
+--- qa
+import std.vec;
+pub struct R { y: i64, x: i64 }
+pub fn qone() -> R { return R { x: 10, y: 20 }; }
+pub fn qlist() -> Vec<R> { return vec_push(vec_new(), qone()); }
+pub fn number() -> i64 { return 5; }
+
+=== a_type_parameter | prints 4 10
+import std.vec;
+use pa.R;
+import qa;
+fn id<R>(x: R) -> R { return x; }
+fn main() -> i64 { print(id(4)); print(qa.qone().x); return 0; }
+--- pa
+import std.vec;
+pub struct R { x: i64, y: i64 }
+pub fn pone() -> R { return R { x: 30, y: 40 }; }
+pub fn plist() -> Vec<R> { return vec_push(vec_new(), pone()); }
+--- qa
+import std.vec;
+pub struct R { y: i64, x: i64 }
+pub fn qone() -> R { return R { x: 10, y: 20 }; }
+pub fn qlist() -> Vec<R> { return vec_push(vec_new(), qone()); }
+pub fn number() -> i64 { return 5; }
+
+=== a_result_of_a_far_record | refused E2002 | write the record of the value, `pa.R` with `import pa;` or `qa.R` with `import qa;`
+import std.vec;
+use pa.R;
+import qb;
+fn f(v: Vec<R>) -> i64 { let mut z = 0; for p in v { z = p.x; } return z; }
+fn main() -> i64 { let w = if 1 == 2 { vec_new() } else { qb.far() }; print(f(w)); return 0; }
+--- pa
+import std.vec;
+pub struct R { x: i64, y: i64 }
+pub fn pone() -> R { return R { x: 30, y: 40 }; }
+pub fn plist() -> Vec<R> { return vec_push(vec_new(), pone()); }
+--- qa
+import std.vec;
+pub struct R { y: i64, x: i64 }
+pub fn qone() -> R { return R { x: 10, y: 20 }; }
+pub fn qlist() -> Vec<R> { return vec_push(vec_new(), qone()); }
+pub fn number() -> i64 { return 5; }
+--- qb
+import std.vec;
+import qa;
+pub fn far() -> Vec<qa.R> { return qa.qlist(); }
+
+=== an_open_list_of_far_records | refused E2002 | write the record of the value, `pa.R` with `import pa;` or `qa.R` with `import qa;`
+import std.vec;
+use pa.R;
+import qb;
+fn f(v: Vec<R>) -> i64 { let mut z = 0; for p in v { z = p.x; } return z; }
+fn main() -> i64 { let w = if 1 == 2 { vec_new() } else { qb.far() }; print(f(w)); return 0; }
+--- pa
+import std.vec;
+pub struct R { x: i64, y: i64 }
+pub fn pone() -> R { return R { x: 30, y: 40 }; }
+pub fn plist() -> Vec<R> { return vec_push(vec_new(), pone()); }
+--- qa
+import std.vec;
+pub struct R { y: i64, x: i64 }
+pub fn qone() -> R { return R { x: 10, y: 20 }; }
+pub fn qlist() -> Vec<R> { return vec_push(vec_new(), qone()); }
+pub fn number() -> i64 { return 5; }
+--- qb
+import std.vec;
+import qa;
+pub fn far() -> Vec { return qa.qlist(); }
+
+=== an_open_option_of_far_records | refused E2002 | write the record of the value, `pa.R` with `import pa;` or `qa.R` with `import qa;`
+import std.vec;
+use pa.R;
+import qb;
+fn f(v: Vec<R>) -> i64 { let mut z = 0; for p in v { z = p.x; } return z; }
+fn main() -> i64 { let w = if 1 == 2 { vec_new() } else { match qb.far() { Some(v) => v, None => vec_new() } }; print(f(w)); return 0; }
+--- pa
+import std.vec;
+pub struct R { x: i64, y: i64 }
+pub fn pone() -> R { return R { x: 30, y: 40 }; }
+pub fn plist() -> Vec<R> { return vec_push(vec_new(), pone()); }
+--- qa
+import std.vec;
+pub struct R { y: i64, x: i64 }
+pub fn qone() -> R { return R { x: 10, y: 20 }; }
+pub fn qlist() -> Vec<R> { return vec_push(vec_new(), qone()); }
+pub fn number() -> i64 { return 5; }
+--- qb
+import std.vec;
+import qa;
+pub fn far() -> Option { return Some(qa.qlist()); }
+
+=== an_open_list_in_a_tuple | refused E2002 | write the record of the value, `pa.R` with `import pa;` or `qa.R` with `import qa;`
+import std.vec;
+use pa.R;
+import qb;
+fn f(v: Vec<R>) -> i64 { let mut z = 0; for p in v { z = p.x; } return z; }
+fn main() -> i64 { let w = if 1 == 2 { vec_new() } else { qb.far().0 }; print(f(w)); return 0; }
+--- pa
+import std.vec;
+pub struct R { x: i64, y: i64 }
+pub fn pone() -> R { return R { x: 30, y: 40 }; }
+pub fn plist() -> Vec<R> { return vec_push(vec_new(), pone()); }
+--- qa
+import std.vec;
+pub struct R { y: i64, x: i64 }
+pub fn qone() -> R { return R { x: 10, y: 20 }; }
+pub fn qlist() -> Vec<R> { return vec_push(vec_new(), qone()); }
+pub fn number() -> i64 { return 5; }
+--- qb
+import std.vec;
+import qa;
+pub fn far() -> (Vec, i64) { return (qa.qlist(), 1); }
+
+=== an_open_list_in_a_parameter | refused E2002 | write the record of the value, `pa.R` with `import pa;` or `qa.R` with `import qa;`
+import std.vec;
+use pa.R;
+import pa;
+import qb;
+fn main() -> i64 { let r: R = pa.pone(); print(r.x); print(qb.far(pa.plist())); return 0; }
+--- pa
+import std.vec;
+pub struct R { x: i64, y: i64 }
+pub fn pone() -> R { return R { x: 30, y: 40 }; }
+pub fn plist() -> Vec<R> { return vec_push(vec_new(), pone()); }
+--- qa
+import std.vec;
+pub struct R { y: i64, x: i64 }
+pub fn qone() -> R { return R { x: 10, y: 20 }; }
+pub fn qlist() -> Vec<R> { return vec_push(vec_new(), qone()); }
+pub fn number() -> i64 { return 5; }
+--- qb
+import std.vec;
+import qa;
+pub fn far(v: Vec) -> i64 { return 1; }
+
+=== an_open_field_of_another_file | refused E2002 | write the record of the value, `pa.R` with `import pa;` or `qa.R` with `import qa;`
+import std.vec;
+use pa.R;
+import qb;
+fn f(v: Vec<R>) -> i64 { let mut z = 0; for p in v { z = p.x; } return z; }
+fn main() -> i64 { let w = if 1 == 2 { vec_new() } else { qb.far().v }; print(f(w)); return 0; }
+--- pa
+import std.vec;
+pub struct R { x: i64, y: i64 }
+pub fn pone() -> R { return R { x: 30, y: 40 }; }
+pub fn plist() -> Vec<R> { return vec_push(vec_new(), pone()); }
+--- qa
+import std.vec;
+pub struct R { y: i64, x: i64 }
+pub fn qone() -> R { return R { x: 10, y: 20 }; }
+pub fn qlist() -> Vec<R> { return vec_push(vec_new(), qone()); }
+pub fn number() -> i64 { return 5; }
+--- qb
+import std.vec;
+import qa;
+import qc;
+pub fn far() -> qc.H { return qc.H { v: qa.qlist() }; }
+--- qc
+import std.vec;
+pub struct H { v: Vec }
+
+=== a_private_record_with_far_records | refused E2002 | write the record of the value, `pa.R` with `import pa;` or `qa.R` with `import qa;`
+import std.vec;
+use pa.R;
+import qb;
+fn f(v: Vec<R>) -> i64 { let mut z = 0; for p in v { z = p.x; } return z; }
+fn main() -> i64 { let w = if 1 == 2 { vec_new() } else { qb.far().v }; print(f(w)); return 0; }
+--- pa
+import std.vec;
+pub struct R { x: i64, y: i64 }
+pub fn pone() -> R { return R { x: 30, y: 40 }; }
+pub fn plist() -> Vec<R> { return vec_push(vec_new(), pone()); }
+--- qa
+import std.vec;
+pub struct R { y: i64, x: i64 }
+pub fn qone() -> R { return R { x: 10, y: 20 }; }
+pub fn qlist() -> Vec<R> { return vec_push(vec_new(), qone()); }
+pub fn number() -> i64 { return 5; }
+--- qb
+import std.vec;
+import qa;
+struct H { v: Vec<qa.R> }
+pub fn far() -> H { return H { v: qa.qlist() }; }
+
+=== a_field_of_far_records | refused E2002 | write the record of the value, `pa.R` with `import pa;` or `qa.R` with `import qa;`
+import std.vec;
+use pa.R;
+import qb;
+fn f(v: Vec<R>) -> i64 { let mut z = 0; for p in v { z = p.x; } return z; }
+fn main() -> i64 { let w = if 1 == 2 { vec_new() } else { qb.far().v }; print(f(w)); return 0; }
+--- pa
+import std.vec;
+pub struct R { x: i64, y: i64 }
+pub fn pone() -> R { return R { x: 30, y: 40 }; }
+pub fn plist() -> Vec<R> { return vec_push(vec_new(), pone()); }
+--- qa
+import std.vec;
+pub struct R { y: i64, x: i64 }
+pub fn qone() -> R { return R { x: 10, y: 20 }; }
+pub fn qlist() -> Vec<R> { return vec_push(vec_new(), qone()); }
+pub fn number() -> i64 { return 5; }
+--- qb
+import std.vec;
+import qa;
+pub struct H { v: Vec<qa.R> }
+pub fn far() -> H { return H { v: qa.qlist() }; }
+
+=== an_alias_of_far_records | refused E2002 | write the record of the value, `pa.R` with `import pa;` or `qa.R` with `import qa;`
+import std.vec;
+use pa.R;
+import qb;
+fn f(v: Vec<R>) -> i64 { let mut z = 0; for p in v { z = p.x; } return z; }
+fn main() -> i64 { let w = if 1 == 2 { vec_new() } else { qb.far() }; print(f(w)); return 0; }
+--- pa
+import std.vec;
+pub struct R { x: i64, y: i64 }
+pub fn pone() -> R { return R { x: 30, y: 40 }; }
+pub fn plist() -> Vec<R> { return vec_push(vec_new(), pone()); }
+--- qa
+import std.vec;
+pub struct R { y: i64, x: i64 }
+pub fn qone() -> R { return R { x: 10, y: 20 }; }
+pub fn qlist() -> Vec<R> { return vec_push(vec_new(), qone()); }
+pub fn number() -> i64 { return 5; }
+--- qb
+import std.vec;
+import qa;
+type L = Vec<qa.R>;
+pub fn far() -> L { return qa.qlist(); }
+
+=== a_part_of_an_enum_with_far_records | refused E2002 | write the record of the value, `pa.R` with `import pa;` or `qa.R` with `import qa;`
+import std.vec;
+use pa.R;
+import qb;
+fn f(v: Vec<R>) -> i64 { let mut z = 0; for p in v { z = p.x; } return z; }
+fn main() -> i64 { let w = if 1 == 2 { vec_new() } else { match qb.far() { qb.E::A(v) => v, qb.E::B => vec_new() } }; print(f(w)); return 0; }
+--- pa
+import std.vec;
+pub struct R { x: i64, y: i64 }
+pub fn pone() -> R { return R { x: 30, y: 40 }; }
+pub fn plist() -> Vec<R> { return vec_push(vec_new(), pone()); }
+--- qa
+import std.vec;
+pub struct R { y: i64, x: i64 }
+pub fn qone() -> R { return R { x: 10, y: 20 }; }
+pub fn qlist() -> Vec<R> { return vec_push(vec_new(), qone()); }
+pub fn number() -> i64 { return 5; }
+--- qb
+import std.vec;
+import qa;
+pub enum E { A(Vec<qa.R>), B }
+pub fn far() -> E { return E::A(qa.qlist()); }
+
+=== two_files_behind_the_import | refused E2002 | write the record of the value, `pa.R` with `import pa;` or `qa.R` with `import qa;`
+import std.vec;
+use pa.R;
+import qb;
+fn f(v: Vec<R>) -> i64 { let mut z = 0; for p in v { z = p.x; } return z; }
+fn main() -> i64 { let w = if 1 == 2 { vec_new() } else { qb.far() }; print(f(w)); return 0; }
+--- pa
+import std.vec;
+pub struct R { x: i64, y: i64 }
+pub fn pone() -> R { return R { x: 30, y: 40 }; }
+pub fn plist() -> Vec<R> { return vec_push(vec_new(), pone()); }
+--- qa
+import std.vec;
+pub struct R { y: i64, x: i64 }
+pub fn qone() -> R { return R { x: 10, y: 20 }; }
+pub fn qlist() -> Vec<R> { return vec_push(vec_new(), qone()); }
+pub fn number() -> i64 { return 5; }
+--- qb
+import std.vec;
+import qc;
+pub fn far() -> qc.L { return qc.deep(); }
+--- qc
+import std.vec;
+import qa;
+pub type L = Vec<qa.R>;
+pub fn deep() -> L { return qa.qlist(); }
+
+=== a_type_parameter_beside_the_record | refused E2002 | release 0.10.8 took it for `qa.R`
+import std.vec;
+use pa.R;
+import qa;
+fn id<R>(x: R) -> R { return x; }
+fn f(v: Vec<R>) -> i64 { let mut z = 0; for p in v { z = p.x; } return z; }
+fn main() -> i64 { let w = if 1 == 2 { vec_new() } else { qa.qlist() }; print(f(w)); return 0; }
+--- pa
+import std.vec;
+pub struct R { x: i64, y: i64 }
+pub fn pone() -> R { return R { x: 30, y: 40 }; }
+pub fn plist() -> Vec<R> { return vec_push(vec_new(), pone()); }
+--- qa
+import std.vec;
+pub struct R { y: i64, x: i64 }
+pub fn qone() -> R { return R { x: 10, y: 20 }; }
+pub fn qlist() -> Vec<R> { return vec_push(vec_new(), qone()); }
+pub fn number() -> i64 { return 5; }
+
+=== a_method_behind_an_export_list | refused E2002 | write the record of the value, `pa.R` with `import pa;` or `qa.R` with `import qa;`
+import std.vec;
+use pa.R;
+import qb;
+fn main() -> i64 { let h = qb.mk(); let r: R = h.item(); print(r.x); return 0; }
+--- pa
+import std.vec;
+pub struct R { x: i64, y: i64 }
+pub fn pone() -> R { return R { x: 30, y: 40 }; }
+pub fn plist() -> Vec<R> { return vec_push(vec_new(), pone()); }
+--- qa
+import std.vec;
+pub struct R { y: i64, x: i64 }
+pub fn qone() -> R { return R { x: 10, y: 20 }; }
+pub fn qlist() -> Vec<R> { return vec_push(vec_new(), qone()); }
+pub fn number() -> i64 { return 5; }
+--- qb
+export { mk }
+import qa;
+pub struct H { n: i64 }
+pub fn mk() -> H { return H { n: 1 }; }
+trait T { fn item(self) -> qa.R; }
+impl T for H { fn item(self) -> qa.R { return qa.qone(); } }
+
+=== an_open_list_by_its_path | refused E2002 | write the record of the value, `pa.R` with `import pa;` or `qa.R` with `import qa;`
+import std.vec;
+use pa.R;
+import qb;
+fn f(v: Vec<R>) -> i64 { let mut z = 0; for p in v { z = p.x; } return z; }
+fn main() -> i64 { let w = if 1 == 2 { vec_new() } else { qb.far() }; print(f(w)); return 0; }
+--- pa
+import std.vec;
+pub struct R { x: i64, y: i64 }
+pub fn pone() -> R { return R { x: 30, y: 40 }; }
+pub fn plist() -> Vec<R> { return vec_push(vec_new(), pone()); }
+--- qa
+import std.vec;
+pub struct R { y: i64, x: i64 }
+pub fn qone() -> R { return R { x: 10, y: 20 }; }
+pub fn qlist() -> Vec<R> { return vec_push(vec_new(), qone()); }
+pub fn number() -> i64 { return 5; }
+--- qb
+import std.vec;
+import qa;
+pub fn far() -> std.vec.Vec { return qa.qlist(); }
+
+=== a_function_without_pub_that_is_called | refused E2002 | write the record of the value, `pa.R` with `import pa;` or `qa.R` with `import qa;`
+import std.vec;
+use pa.R;
+import qb;
+fn f(v: Vec<R>) -> i64 { let mut z = 0; for p in v { z = p.x; } return z; }
+fn main() -> i64 { let w = if 1 == 2 { vec_new() } else { qb.far() }; print(f(w)); return 0; }
+--- pa
+import std.vec;
+pub struct R { x: i64, y: i64 }
+pub fn pone() -> R { return R { x: 30, y: 40 }; }
+pub fn plist() -> Vec<R> { return vec_push(vec_new(), pone()); }
+--- qa
+import std.vec;
+pub struct R { y: i64, x: i64 }
+pub fn qone() -> R { return R { x: 10, y: 20 }; }
+pub fn qlist() -> Vec<R> { return vec_push(vec_new(), qone()); }
+pub fn number() -> i64 { return 5; }
+--- qb
+import std.vec;
+import qa;
+fn far() -> Vec<qa.R> { return qa.qlist(); }
+pub fn one() -> i64 { return 1; }
+
+=== a_constant_behind_an_export_list | prints 30 5
+import std.vec;
+use pa.R;
+use pa.pone;
+import qb;
+fn main() -> i64 { let r: R = pone(); print(r.x); print(qb.n()); return 0; }
+--- pa
+import std.vec;
+pub struct R { x: i64, y: i64 }
+pub fn pone() -> R { return R { x: 30, y: 40 }; }
+pub fn plist() -> Vec<R> { return vec_push(vec_new(), pone()); }
+--- qa
+import std.vec;
+pub struct R { y: i64, x: i64 }
+pub fn qone() -> R { return R { x: 10, y: 20 }; }
+pub fn qlist() -> Vec<R> { return vec_push(vec_new(), qone()); }
+pub fn number() -> i64 { return 5; }
+--- qb
+export { n }
+import qa;
+const C: qa.R = qa.R { x: 1, y: 2 };
+pub fn n() -> i64 { return 5; }
+
+=== an_alias_of_another_record | refused E2002 | write the record of the value, `pa.R` with `import pa;` or `qc.R` with `import qc;`
+import std.vec;
+use pa.R;
+use pa.pone;
+import qc;
+fn main() -> i64 { let r: R = pone(); print(r.x); print(qc.n()); return 0; }
+--- pa
+import std.vec;
+pub struct R { x: i64, y: i64 }
+pub fn pone() -> R { return R { x: 30, y: 40 }; }
+pub fn plist() -> Vec<R> { return vec_push(vec_new(), pone()); }
+--- qc
+pub type R = S;
+pub struct S { y: i64, x: i64 }
+pub fn n() -> i64 { return 5; }
+
+=== a_record_that_an_export_list_leaves_out | refused E2002 | which the `export` list of `qa` leaves out: write `pa.R` with `import pa;` where `pa` makes the value
+import std.vec;
+use pa.R;
+import qa;
+fn f(v: Vec<R>) -> i64 { let mut z = 0; for p in v { z = p.x; } return z; }
+fn main() -> i64 { let w = if 1 == 2 { vec_new() } else { qa.qlist() }; print(f(w)); return 0; }
+--- pa
+import std.vec;
+pub struct R { x: i64, y: i64 }
+pub fn pone() -> R { return R { x: 30, y: 40 }; }
+pub fn plist() -> Vec<R> { return vec_push(vec_new(), pone()); }
+--- qa
+export { qlist }
+import std.vec;
+pub struct R { y: i64, x: i64 }
+pub fn qone() -> R { return R { x: 10, y: 20 }; }
+pub fn qlist() -> Vec<R> { return vec_push(vec_new(), qone()); }
+pub fn number() -> i64 { return 5; }
+
+=== a_type_of_std | refused E2002 | it means two records here, `pa.Vec` and `std.vec.Vec`; release 0.10.8 took it for `std.vec.Vec`
+import std.vec;
+use pa.Vec;
+fn main() -> i64 { let v: Vec = vec_new(); print(v.x); return 0; }
+--- pa
+pub struct Vec { x: i64 }
+
+=== an_enum_in_another_order | refused E2002 | it means two enums here, `pa.S` and `qa.S`; release 0.10.8 took it for `qa.S`
+import std.vec;
+use pa.S;
+import qa;
+fn u(s: S) -> i64 { return match s { S::P(k) => 100 + k, S::Q(k) => 200 + k }; }
+fn main() -> i64 { print(u(qa.qm())); return 0; }
+--- pa
+pub enum S { P(i64), Q(i64) }
+pub fn pm() -> S { return S::P(5); }
+--- qa
+import std.vec;
+pub enum S { Q(i64), P(i64) }
+pub fn qm() -> S { return S::P(5); }
+pub fn ql() -> Vec<S> { return vec_push(vec_new(), S::P(5)); }
+pub fn qv() -> Vec { return ql(); }
+
+=== a_list_of_an_enum | refused E2002 | it means two enums here, `pa.S` and `qa.S`; release 0.10.8 took it for `qa.S`
+import std.vec;
+use pa.S;
+import qa;
+fn g(v: Vec<S>) -> i64 { let mut z = 0; for s in v { z = match s { S::P(k) => 100 + k, S::Q(k) => 200 + k }; } return z; }
+fn main() -> i64 { let w = if 1 == 2 { vec_new() } else { qa.ql() }; print(g(w)); return 0; }
+--- pa
+pub enum S { P(i64), Q(i64) }
+pub fn pm() -> S { return S::P(5); }
+--- qa
+import std.vec;
+pub enum S { Q(i64), P(i64) }
+pub fn qm() -> S { return S::P(5); }
+pub fn ql() -> Vec<S> { return vec_push(vec_new(), S::P(5)); }
+pub fn qv() -> Vec { return ql(); }
+
+=== an_open_list_of_an_enum | refused E2002 | it means two enums here, `pa.S` and `qa.S`; release 0.10.8 took it for `qa.S`
+import std.vec;
+use pa.S;
+import qa;
+fn g(v: Vec<S>) -> i64 { let mut z = 0; for s in v { z = match s { S::P(k) => 100 + k, S::Q(k) => 200 + k }; } return z; }
+fn main() -> i64 { print(g(qa.qv())); return 0; }
+--- pa
+pub enum S { P(i64), Q(i64) }
+pub fn pm() -> S { return S::P(5); }
+--- qa
+import std.vec;
+pub enum S { Q(i64), P(i64) }
+pub fn qm() -> S { return S::P(5); }
+pub fn ql() -> Vec<S> { return vec_push(vec_new(), S::P(5)); }
+pub fn qv() -> Vec { return ql(); }
+
+=== an_enum_with_another_variant | refused E2002 | it means two enums here, `pa.S` and `qa.S`; release 0.10.8 took it for `qa.S`
+import std.vec;
+use pa.S;
+import qa;
+fn main() -> i64 { let s: S = pa.pm(); print(1); return 0; }
+--- pa
+pub enum S { P(i64), Q(i64) }
+pub fn pm() -> S { return S::P(5); }
+--- qa
+import std.vec;
+pub enum S { P(i64), Q(i64), Z }
+pub fn qm() -> S { return S::P(5); }
+pub fn ql() -> Vec<S> { return vec_push(vec_new(), S::P(5)); }
+pub fn qv() -> Vec { return ql(); }
+
+=== an_enum_with_other_parts | refused E2002 | it means two enums here, `pa.S` and `qa.S`; release 0.10.8 took it for `qa.S`
+import std.vec;
+use pa.S;
+import qa;
+fn main() -> i64 { let s: S = pa.pm(); print(1); return 0; }
+--- pa
+pub enum S { P(i64), Q(i64) }
+pub fn pm() -> S { return S::P(5); }
+--- qa
+pub enum S { P(i64), Q(u8) }
+
+=== an_enum_with_another_number | refused E2002 | it means two enums here, `pa.S` and `qa.S`; release 0.10.8 took it for `qa.S`
+import std.vec;
+use pa.S;
+import qa;
+fn main() -> i64 { let s: S = S::Q; print(1); return 0; }
+--- pa
+pub enum S { P = 1, Q = 2 }
+--- qa
+pub enum S { P = 1, Q = 3 }
+
+=== a_record_and_an_enum | refused E2002 | it means two types here, `pa.S` and `qa.S`; release 0.10.8 took it for `qa.S`
+import std.vec;
+use pa.S;
+import qa;
+fn main() -> i64 { let s: S = S { x: 1 }; print(s.x); return 0; }
+--- pa
+pub struct S { x: i64 }
+--- qa
+pub enum S { P, Q }
+
+=== an_enum_with_the_same_variants | refused E2002 | it means two enums here, `pa.S` and `qa.S`; release 0.10.8 took it for `qa.S`
+import std.vec;
+use pa.S;
+use pa.pm;
+import qa;
+fn u(s: S) -> i64 { return match s { S::P(k) => 100 + k, S::Q(k) => 200 + k }; }
+fn main() -> i64 { print(u(pm())); print(u(qa.qm())); return 0; }
+--- pa
+pub enum S { P(i64), Q(i64) }
+pub fn pm() -> S { return S::P(5); }
+--- qa
+import std.vec;
+pub enum S { P(i64), Q(i64) }
+pub fn qm() -> S { return S::P(5); }
+pub fn ql() -> Vec<S> { return vec_push(vec_new(), S::P(5)); }
+pub fn qv() -> Vec { return ql(); }
+
+=== the_same_fields_with_two_enums | refused E2002 | it means two records here, `pa.S` and `qa.S`
+import std.vec;
+use pa.S;
+import qa;
+import pa;
+fn main() -> i64 { let s: S = qa.qm(); print(match s.e { pa.K::A(k) => k, pa.K::B(k) => 0 }); return 0; }
+--- pa
+pub enum K { A(i64), B(i64) }
+pub struct S { e: K, k: i64 }
+pub fn pm() -> S { return S { e: K::A(5), k: 1 }; }
+--- qa
+pub enum K { B(i64), A(i64) }
+pub struct S { e: K, k: i64 }
+pub fn qm() -> S { return S { e: K::A(5), k: 1 }; }
+
+=== a_pattern_of_an_enum_alone | refused E2002 | it means two enums here, `pa.S` and `qa.S`; release 0.10.8 took it for `qa.S`
+import std.vec;
+use pa.S;
+import qa;
+fn main() -> i64 { print(match qa.qm() { S::P(k) => 100 + k, S::Q(k) => 200 + k }); return 0; }
+--- pa
+pub enum S { P(i64), Q(i64) }
+pub fn pm() -> S { return S::P(5); }
+--- qa
+import std.vec;
+pub enum S { Q(i64), P(i64) }
+pub fn qm() -> S { return S::P(5); }
+pub fn ql() -> Vec<S> { return vec_push(vec_new(), S::P(5)); }
+pub fn qv() -> Vec { return ql(); }
+
+=== a_variant_of_an_enum_alone | refused E2002 | it means two enums here, `pa.S` and `qa.S`; release 0.10.8 took it for `qa.S`
+import std.vec;
+use pa.S;
+import qa;
+fn main() -> i64 { let s = S::P(1); print(qa.qv().len()); return 0; }
+--- pa
+pub enum S { P(i64), Q(i64) }
+pub fn pm() -> S { return S::P(5); }
+--- qa
+import std.vec;
+pub enum S { Q(i64), P(i64) }
+pub fn qm() -> S { return S::P(5); }
+pub fn ql() -> Vec<S> { return vec_push(vec_new(), S::P(5)); }
+pub fn qv() -> Vec { return ql(); }
+
+=== a_variant_without_parts_alone | refused E2002 | it means two enums here, `pa.S` and `qa.S`; release 0.10.8 took it for `qa.S`
+import std.vec;
+use pa.S;
+import qa;
+fn main() -> i64 { print(match qa.qe() { S::A => 1, S::B => 2 }); return 0; }
+--- pa
+pub enum S { A, B }
+--- qa
+pub enum S { B, A }
+pub fn qe() -> S { return S::A; }
+
+=== the_first_enum_written | prints 105
+import std.vec;
+use pa.S;
+import qa;
+import pa;
+fn main() -> i64 { print(match pa.pm() { pa.S::P(k) => 100 + k, pa.S::Q(k) => 200 + k }); return 0; }
+--- pa
+pub enum S { P(i64), Q(i64) }
+pub fn pm() -> S { return S::P(5); }
+--- qa
+import std.vec;
+pub enum S { Q(i64), P(i64) }
+pub fn qm() -> S { return S::P(5); }
+pub fn ql() -> Vec<S> { return vec_push(vec_new(), S::P(5)); }
+pub fn qv() -> Vec { return ql(); }
+
+=== the_other_enum_written | prints 105 101
+import std.vec;
+use pa.S;
+import qa;
+fn main() -> i64 { print(match qa.qm() { qa.S::P(k) => 100 + k, qa.S::Q(k) => 200 + k }); let s: qa.S = qa.S::P(1); print(match s { qa.S::P(k) => 100 + k, qa.S::Q(k) => 200 + k }); return 0; }
+--- pa
+pub enum S { P(i64), Q(i64) }
+pub fn pm() -> S { return S::P(5); }
+--- qa
+import std.vec;
+pub enum S { Q(i64), P(i64) }
+pub fn qm() -> S { return S::P(5); }
+pub fn ql() -> Vec<S> { return vec_push(vec_new(), S::P(5)); }
+pub fn qv() -> Vec { return ql(); }
+
+=== an_enum_that_stays_inside | prints 105 5
+import std.vec;
+use pa.S;
+use pa.pm;
+import qb;
+fn u(s: S) -> i64 { return match s { S::P(k) => 100 + k, S::Q(k) => 200 + k }; }
+fn main() -> i64 { print(u(pm())); print(qb.far()); return 0; }
+--- pa
+pub enum S { P(i64), Q(i64) }
+pub fn pm() -> S { return S::P(5); }
+--- qa
+import std.vec;
+pub enum S { Q(i64), P(i64) }
+pub fn qm() -> S { return S::P(5); }
+pub fn ql() -> Vec<S> { return vec_push(vec_new(), S::P(5)); }
+pub fn qv() -> Vec { return ql(); }
+--- qb
+import qa;
+pub fn far() -> i64 { return match qa.qm() { qa.S::P(k) => k, qa.S::Q(k) => 0 }; }
+
+=== a_private_enum_by_its_path | refused E2002 | it means two enums here, `pa.S` and `qa.S`
+import std.vec;
+use pa.S;
+import qa;
+fn main() -> i64 { print(match qa.S::P(3) { S::P(k) => k, S::Q(k) => 0 }); return 0; }
+--- pa
+pub enum S { P(i64), Q(i64) }
+pub fn pm() -> S { return S::P(5); }
+--- qa
+enum S { Q(i64), P(i64) }
+pub fn n() -> i64 { return 5; }
+
+=== a_private_constant_by_its_path | refused E2002 | release 0.10.8 took it for `qa.R`
+import std.vec;
+use pa.R;
+import qa;
+fn f(v: Vec<R>) -> i64 { let mut z = 0; for p in v { z = p.x; } return z; }
+fn main() -> i64 { let w = if 1 == 2 { vec_new() } else { vec_push(vec_new(), qa.C) }; print(f(w)); return 0; }
+--- pa
+import std.vec;
+pub struct R { x: i64, y: i64 }
+pub fn pone() -> R { return R { x: 30, y: 40 }; }
+pub fn plist() -> Vec<R> { return vec_push(vec_new(), pone()); }
+--- qa
+struct R { y: i64, x: i64 }
+const C: R = R { x: 5, y: 6 };
+pub fn n() -> i64 { return 5; }
+
+=== a_private_record_by_its_path | refused E2002 | release 0.10.8 took it for `qa.R`
+import std.vec;
+use pa.R;
+import qa;
+fn f(v: Vec<R>) -> i64 { let mut z = 0; for p in v { z = p.x; } return z; }
+fn main() -> i64 { let w = if 1 == 2 { vec_new() } else { vec_push(vec_new(), qa.R { x: 5, y: 6 }) }; print(f(w)); return 0; }
+--- pa
+import std.vec;
+pub struct R { x: i64, y: i64 }
+pub fn pone() -> R { return R { x: 30, y: 40 }; }
+pub fn plist() -> Vec<R> { return vec_push(vec_new(), pone()); }
+--- qa
+struct R { y: i64, x: i64 }
+pub fn n() -> i64 { return 5; }
+
+=== own_names_that_a_file_keeps_too | prints 7 16 30 6
+use pa.R;
+use pa.pone;
+import qa;
+fn inner() -> i64 { return 7; }
+fn k(C: i64) -> i64 { return C + 8; }
+fn main() -> i64 { print(inner()); let C = 8; print(k(C)); let r: R = pone(); print(r.x); print(qa.far()); return 0; }
+--- pa
+import std.vec;
+pub struct R { x: i64, y: i64 }
+pub fn pone() -> R { return R { x: 30, y: 40 }; }
+pub fn plist() -> Vec<R> { return vec_push(vec_new(), pone()); }
+--- qa
+struct R { y: i64, x: i64 }
+const C: R = R { x: 5, y: 6 };
+fn inner() -> R { return R { x: 1, y: 2 }; }
+pub fn far() -> i64 { let r = inner(); return r.x + C.x; }
+
+=== a_method_with_an_alias_of_an_open_list | refused E2002 | it means two records here, `pa.R` and `qa.R`
+import std.vec;
+use pa.R;
+import qb;
+fn f(v: Vec<R>) -> i64 { let mut z = 0; for p in v { z = p.x; } return z; }
+fn main() -> i64 { let x = qb.X { n: 1 }; print(f(x.get())); return 0; }
+--- pa
+import std.vec;
+pub struct R { x: i64, y: i64 }
+pub fn pone() -> R { return R { x: 30, y: 40 }; }
+pub fn plist() -> Vec<R> { return vec_push(vec_new(), pone()); }
+--- qa
+import std.vec;
+pub struct R { y: i64, x: i64 }
+pub fn qone() -> R { return R { x: 10, y: 20 }; }
+pub fn qlist() -> Vec<R> { return vec_push(vec_new(), qone()); }
+pub fn number() -> i64 { return 5; }
+--- qb
+import qa;
+import qc;
+pub struct X { n: i64 }
+pub trait T { fn get(self) -> qc.W; }
+impl T for X { fn get(self) -> qc.W { return qa.qlist(); } }
+--- qc
+import std.vec;
+pub type W = Vec;
+
+=== a_method_with_an_open_list | refused E2002 | it means two records here, `pa.R` and `qa.R`
+import std.vec;
+use pa.R;
+import qb;
+import qc;
+fn f(v: Vec<R>) -> i64 { let mut z = 0; for p in v { z = p.x; } return z; }
+fn main() -> i64 { let x = qb.X { n: 1 }; let h: qc.H = x.h(); let w = if 1 == 2 { vec_new() } else { h.v }; print(f(w)); return 0; }
+--- pa
+import std.vec;
+pub struct R { x: i64, y: i64 }
+pub fn pone() -> R { return R { x: 30, y: 40 }; }
+pub fn plist() -> Vec<R> { return vec_push(vec_new(), pone()); }
+--- qa
+import std.vec;
+pub struct R { y: i64, x: i64 }
+pub fn qone() -> R { return R { x: 10, y: 20 }; }
+pub fn qlist() -> Vec<R> { return vec_push(vec_new(), qone()); }
+pub fn number() -> i64 { return 5; }
+--- qb
+import std.vec;
+import qa;
+import qc;
+pub struct X { n: i64 }
+trait T { fn h(self) -> qc.H; }
+impl T for X { fn h(self) -> qc.H { return qc.H { v: qa.qlist() }; } }
+--- qc
+import std.vec;
+pub struct H { v: Vec }
+
+=== an_enum_beside_a_type_parameter | refused E2002 | it means two enums here, `pa.S` and `qa.S`; release 0.10.8 took it for `qa.S`
+import std.vec;
+use pa.S;
+import qa;
+fn id<S>(x: S) -> i64 { return match qa.qm() { S::P(k) => 100 + k, S::Q(k) => 200 + k }; }
+fn main() -> i64 { print(id(3)); return 0; }
+--- pa
+pub enum S { P(i64), Q(i64) }
+pub fn pm() -> S { return S::P(5); }
+--- qa
+import std.vec;
+pub enum S { Q(i64), P(i64) }
+pub fn qm() -> S { return S::P(5); }
+pub fn ql() -> Vec<S> { return vec_push(vec_new(), S::P(5)); }
+pub fn qv() -> Vec { return ql(); }
+
+=== the_enum_in_a_text_of_an_arm | prints S::P of an S.5
+import std.vec;
+use pa.S;
+import qa;
+import pa;
+fn main() -> i64 { print(match pa.pm() { pa.S::P(k) => { print("S::P of an S."); k }, pa.S::Q(k) => 0 }); return 0; }
+--- pa
+pub enum S { P(i64), Q(i64) }
+pub fn pm() -> S { return S::P(5); }
+--- qa
+import std.vec;
+pub enum S { Q(i64), P(i64) }
+pub fn qm() -> S { return S::P(5); }
+pub fn ql() -> Vec<S> { return vec_push(vec_new(), S::P(5)); }
+pub fn qv() -> Vec { return ql(); }
+
+=== the_enum_in_a_comment_of_an_arm | prints 5
+import std.vec;
+use pa.S;
+import qa;
+import pa;
+fn main() -> i64 { print(match pa.pm() { pa.S::P(k) => {
+  // S::P is the S.
+  k }, pa.S::Q(k) => 0 }); return 0; }
+--- pa
+pub enum S { P(i64), Q(i64) }
+pub fn pm() -> S { return S::P(5); }
+--- qa
+import std.vec;
+pub enum S { Q(i64), P(i64) }
+pub fn qm() -> S { return S::P(5); }
+pub fn ql() -> Vec<S> { return vec_push(vec_new(), S::P(5)); }
+pub fn qv() -> Vec { return ql(); }
+
+=== the_enum_in_a_comment_of_a_pattern | prints 5
+import std.vec;
+use pa.S;
+import qa;
+import pa;
+fn main() -> i64 { print(match pa.pm() { 
+  // S::P is the one of pa, S.
+  pa.S::P(k) // S::P =>
+  => k, pa.S::Q(k) => 0 }); return 0; }
+--- pa
+pub enum S { P(i64), Q(i64) }
+pub fn pm() -> S { return S::P(5); }
+--- qa
+import std.vec;
+pub enum S { Q(i64), P(i64) }
+pub fn qm() -> S { return S::P(5); }
+pub fn ql() -> Vec<S> { return vec_push(vec_new(), S::P(5)); }
+pub fn qv() -> Vec { return ql(); }
+
+=== a_longer_name_in_an_arm | prints 5 7 9
+import std.vec;
+use pa.S;
+import qa;
+import pa;
+enum Sum { P(i64), Q(i64) }
+enum my_S { P(i64), Q(i64) }
+fn main() -> i64 { print(match pa.pm() { pa.S::P(k) => { print(k); print(match Sum::P(7) { Sum::P(n) => n, Sum::Q(n) => 0 }); match my_S::P(9) { my_S::P(n) => n, my_S::Q(n) => 0 } }, pa.S::Q(k) => 0 }); return 0; }
+--- pa
+pub enum S { P(i64), Q(i64) }
+pub fn pm() -> S { return S::P(5); }
+--- qa
+import std.vec;
+pub enum S { Q(i64), P(i64) }
+pub fn qm() -> S { return S::P(5); }
+pub fn ql() -> Vec<S> { return vec_push(vec_new(), S::P(5)); }
+pub fn qv() -> Vec { return ql(); }
+
+=== a_field_with_the_name_of_the_enum | prints 8
+import std.vec;
+use pa.S;
+import qa;
+import pa;
+struct N { n: i64 }
+struct H { S: N }
+fn main() -> i64 { let h = H { S: N { n: 3 } }; print(match pa.pm() { pa.S::P(k) if h.S.n > 1 => k + h.S.n, pa.S::P(k) => 0, pa.S::Q(k) => 0 }); return 0; }
+--- pa
+pub enum S { P(i64), Q(i64) }
+pub fn pm() -> S { return S::P(5); }
+--- qa
+import std.vec;
+pub enum S { Q(i64), P(i64) }
+pub fn qm() -> S { return S::P(5); }
+pub fn ql() -> Vec<S> { return vec_push(vec_new(), S::P(5)); }
+pub fn qv() -> Vec { return ql(); }
+
+=== a_variable_with_a_longer_name | prints 8
+import std.vec;
+use pa.S;
+import qa;
+import pa;
+struct N { n: i64 }
+fn main() -> i64 { let my_S = N { n: 3 }; print(match pa.pm() { pa.S::P(k) if my_S.n > 1 => k + my_S.n, pa.S::P(k) => 0, pa.S::Q(k) => 0 }); return 0; }
+--- pa
+pub enum S { P(i64), Q(i64) }
+pub fn pm() -> S { return S::P(5); }
+--- qa
+import std.vec;
+pub enum S { Q(i64), P(i64) }
+pub fn qm() -> S { return S::P(5); }
+pub fn ql() -> Vec<S> { return vec_push(vec_new(), S::P(5)); }
+pub fn qv() -> Vec { return ql(); }
+
+=== a_bare_enum_in_a_guard | refused E2002 | it means two enums here, `pa.S` and `qa.S`
+import std.vec;
+use pa.S;
+import qa;
+import pa;
+fn main() -> i64 { print(match pa.pm() { pa.S::P(k) if (match S::P(1) { pa.S::P(n) => n, pa.S::Q(n) => 0 }) > 0 => k, pa.S::P(k) => 0, pa.S::Q(k) => 0 }); return 0; }
+--- pa
+pub enum S { P(i64), Q(i64) }
+pub fn pm() -> S { return S::P(5); }
+--- qa
+import std.vec;
+pub enum S { Q(i64), P(i64) }
+pub fn qm() -> S { return S::P(5); }
+pub fn ql() -> Vec<S> { return vec_push(vec_new(), S::P(5)); }
+pub fn qv() -> Vec { return ql(); }
+
+=== the_first_one_written | prints 30
+use pa.R;
+import pa;
+import qa;
+fn main() -> i64 { let r: pa.R = pa.pone(); print(r.x); return 0; }
+--- pa
+import std.vec;
+pub struct R { x: i64, y: i64 }
+pub fn pone() -> R { return R { x: 30, y: 40 }; }
+pub fn plist() -> Vec<R> { return vec_push(vec_new(), pone()); }
+--- qa
+import std.vec;
+pub struct R { y: i64, x: i64 }
+pub fn qone() -> R { return R { x: 10, y: 20 }; }
+pub fn qlist() -> Vec<R> { return vec_push(vec_new(), qone()); }
+pub fn number() -> i64 { return 5; }
+
+=== the_other_one_written | prints 10 10
+import std.vec;
+use pa.R;
+import qa;
+fn f(v: Vec<qa.R>) -> i64 { let mut z = 0; for p in v { z = p.x; } return z; }
+fn main() -> i64 { let r: qa.R = qa.qone(); print(r.x); print(f(qa.qlist())); return 0; }
+--- pa
+import std.vec;
+pub struct R { x: i64, y: i64 }
+pub fn pone() -> R { return R { x: 30, y: 40 }; }
+pub fn plist() -> Vec<R> { return vec_push(vec_new(), pone()); }
+--- qa
+import std.vec;
+pub struct R { y: i64, x: i64 }
+pub fn qone() -> R { return R { x: 10, y: 20 }; }
+pub fn qlist() -> Vec<R> { return vec_push(vec_new(), qone()); }
+pub fn number() -> i64 { return 5; }
+
+=== no_name_written | prints 10 10
+import std.vec;
+use pa.R;
+import qa;
+fn main() -> i64 { let r = qa.qone(); print(r.x); for p in qa.qlist() { print(p.x); } return 0; }
+--- pa
+import std.vec;
+pub struct R { x: i64, y: i64 }
+pub fn pone() -> R { return R { x: 30, y: 40 }; }
+pub fn plist() -> Vec<R> { return vec_push(vec_new(), pone()); }
+--- qa
+import std.vec;
+pub struct R { y: i64, x: i64 }
+pub fn qone() -> R { return R { x: 10, y: 20 }; }
+pub fn qlist() -> Vec<R> { return vec_push(vec_new(), qone()); }
+pub fn number() -> i64 { return 5; }

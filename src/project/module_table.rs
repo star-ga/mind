@@ -105,6 +105,8 @@ pub struct ModuleExports {
     pub exported: Vec<String>,
     /// The signature of each function in `exported` and of each method, sorted by name.
     pub exported_fns: Vec<ExportedFn>,
+    /// The methods of the types that the export list leaves out: a value has them all the same.
+    pub(crate) kept_methods: Vec<ExportedFn>,
     /// `extern "C"` declarations. Kept off `exported_fns` so a cross-module
     /// call is not typed as an ordinary MIND `func.call`. The lowerer emits
     /// `ExternFnDecl` from this list and uses the C return map.
@@ -427,7 +429,7 @@ pub fn collect_module_exports(module_path: &str, ast: &Module) -> ModuleExports 
 
     let mut exported: Vec<String> = Vec::new();
     let mut exported_externs: Vec<ExportedExtern> = Vec::new();
-    let mut exported_fns: Vec<ExportedFn> = Vec::new();
+    let (mut exported_fns, mut kept_methods): (Vec<ExportedFn>, _) = (Vec::new(), Vec::new());
     let mut unexported_fns: Vec<String> = Vec::new();
     let mut unshown: Vec<String> = Vec::new();
     let mut has_explicit_export = false;
@@ -525,19 +527,16 @@ pub fn collect_module_exports(module_path: &str, ast: &Module) -> ModuleExports 
         {
             // The list names what this file declares: it says nothing about the methods that an
             // `impl` gives to a type of std or of another file.
-            let declared = items.iter().any(|item| match item {
-                Node::StructDef { name, .. } | Node::EnumDef { name, .. } => name == type_name,
-                _ => false,
-            });
-            let given = !has_explicit_export || !declared || exported.contains(type_name);
+            let is_left_out = has_explicit_export && !exported.contains(type_name);
+            let is_kept = is_left_out && foreign_aliases::declares_type(&items, type_name);
+            let (given, kept) = (&mut exported_fns, &mut kept_methods);
+            let list = if is_kept { kept } else { given };
             for method in methods {
                 if let Node::FnDef(fd, _) = method {
                     let name = format!("{}_{}", type_name.to_lowercase(), fd.name);
                     let of = Some(type_name.clone());
                     fn_params.insert(name.clone(), (named(fd), of));
-                    if given {
-                        exported_fns.push(signature(name, fd, &aliases));
-                    }
+                    list.push(signature(name, fd, &aliases));
                 }
             }
         }
@@ -573,6 +572,7 @@ pub fn collect_module_exports(module_path: &str, ast: &Module) -> ModuleExports 
         names: members::Names::of(module_path, &items, list),
         exported,
         exported_fns,
+        kept_methods,
         exported_externs,
         withheld: Vec::new(),
         exported_enums,

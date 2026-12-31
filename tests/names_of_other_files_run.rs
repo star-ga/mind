@@ -266,8 +266,10 @@ fn a_struct_is_the_one_of_the_module_that_the_file_names() {
     gives("item_import", &main_of(&item, made), files, "1");
     let last = format!("{both}use side.Pair;\n");
     gives("item_import_last", &main_of(&last, made), files, "1");
-    let typed = "let p = side.mk(); let q: Pair = p; print(q.a);";
-    gives("item_import_type", &main_of(&item, typed), files, "1");
+    // A written type asks more than a literal: the `Pair` of `zed` can come to this file too.
+    let typed = main_of(&item, "let p = side.mk(); let q: Pair = p; print(q.a);");
+    let two = "`side.Pair` and `zed.Pair`";
+    refused("item_import_type", &typed, files, "E2002", two);
     let word =
         "let p = side.Pair { a: 1, b: 2 }; let q = zed.Pair { a: 3, b: 4 }; print(p.a * 10 + q.a);";
     gives("by_module", &main_of(both, word), files, "13");
@@ -388,7 +390,12 @@ fn a_record_pattern_names_the_struct_that_the_file_means() {
         for (place, head, body) in &bodies {
             let main = main_of(&format!("{imports}{head}"), body);
             let files: Files = &[("a", &a), ("b", b)];
-            gives(&format!("pattern_{row}_{place}"), &main, files, "56");
+            let name = format!("pattern_{row}_{place}");
+            // These two write `S` as a type: the `S` of `b` can come to this file too.
+            match row.starts_with("item") && ["parameter", "nested"].contains(place) {
+                true => refused(&name, &main, files, "E2002", "`a.S` and `b.S`"),
+                false => gives(&name, &main, files, "56"),
+            }
         }
     }
     let text = format!(
@@ -397,18 +404,10 @@ fn a_record_pattern_names_the_struct_that_the_file_means() {
     tested("pattern_test_run", &text, &[("a", &a), ("b", &b)], 1);
     // A value of the other struct stays refused.
     let b = format!("{b}pub fn mk() -> S {{ return S {{ n: 5, w: 6 }}; }}\n");
-    let main = main_of(
-        "use a.S;\nimport b;\n",
-        &format!("let s = b.mk(); print({match_s});"),
-    );
-    let said = "names another struct";
-    refused(
-        "pattern_other",
-        &main,
-        &[("a", &a), ("b", &b)],
-        "E2001",
-        said,
-    );
+    let body = format!("let s = b.mk(); print({match_s});");
+    let main = main_of("use a.S;\nimport b;\n", &body);
+    let files: Files = &[("a", &a), ("b", &b)];
+    refused("pattern_other", &main, files, "E2001", "another struct");
 }
 
 #[test]
