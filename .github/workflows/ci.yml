@@ -187,6 +187,11 @@ jobs:
           restore-keys: |
             pqc-cli-${{ runner.os }}-
 
+      - name: Canonical byte integrity under the supported signing profile
+        # First: it builds the release mindc of the next step, which took up to 579 s of its 900 s with that build in it.
+        shell: bash
+        run: MIND_TEST_REQUIRE_PQC=1 cargo test --release --locked --features std-surface,evidence-mldsa,evidence-slhdsa --test verify_canonical_bytes
+
       # The signing-capable binary ships for five platforms, so the verifier is
       # exercised on more than the one OS that happened to be convenient. These
       # controls drive the BUILT BINARY, not the library: they sign, verify,
@@ -214,9 +219,6 @@ jobs:
             gate_bash="$(cygpath -w "$BASH")"
           fi
           python3 scripts/run_gate.py --min-asserted 15 "$gate_bash" scripts/pqc_hybrid_cli_ci.sh
-      - name: Canonical byte integrity under the supported signing profile
-        shell: bash
-        run: MIND_TEST_REQUIRE_PQC=1 cargo test --release --locked --features std-surface,evidence-mldsa,evidence-slhdsa --test verify_canonical_bytes
       # Every one-byte change of a plain, an unsigned evidence and a pinned
       # post-quantum signed artifact, judged against a pinned verdict table.
       # The test proves in every run that it can fail (planted strict table,
@@ -1399,11 +1401,6 @@ jobs:
           python3 scripts/run_gate.py --min-asserted 32 examples/mindc_mind/self_host_native_shadow_scope_smoke.py --shard 3/3 || fail=1
           exit $fail
 
-      - name: Notes of the images of all programs (self_host_native_shadow_scope_smoke.py --notes)
-        if: ${{ !cancelled() && matrix.part == 11 }}
-        # The hash in each note is the one it says. The Rust reference is built one time for this step and the next. Measured there: 681 s.
-        run: python3 scripts/run_gate.py --min-asserted 7 examples/mindc_mind/self_host_native_shadow_scope_smoke.py --notes
-
       - name: Twin-emitter mic@3 differential fuzzer (mindfuzz_self_host.py)
         if: ${{ !cancelled() && matrix.part == 11 }}
         # Generated-program agreement of the pure-MIND self-host mic@3 note
@@ -1431,6 +1428,11 @@ jobs:
               examples/mindc_mind/mindfuzz_self_host.py --seed 1234 --count 200 \
               --min-compared 80
         working-directory: ${{ github.workspace }}
+
+      - name: Notes of the images of all programs (self_host_native_shadow_scope_smoke.py --notes)
+        if: ${{ !cancelled() && matrix.part == 11 }}
+        # The hash in each note is the one it says. It stands behind the fuzzer, whose clock has room for the build of the Rust reference: 681 s there with that build.
+        run: python3 scripts/run_gate.py --min-asserted 7 examples/mindc_mind/self_host_native_shadow_scope_smoke.py --notes
 
       - name: RI-D seam gates — mindc build --backend=native (bridge + exact fail-close diagnostics)
         if: ${{ !cancelled() && matrix.part == 11 }}
