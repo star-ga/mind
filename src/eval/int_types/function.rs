@@ -50,8 +50,7 @@ impl Typer<'_> {
                 });
             }
             if let Some(last) = body.last() {
-                let place = self.result.clone();
-                self.whole_typed(last, place.as_ref());
+                self.whole_result(last);
             }
             let ty = self.stmts(&mut body, Read::Caller, result.as_ref());
             self.last_value(&mut body, &ty);

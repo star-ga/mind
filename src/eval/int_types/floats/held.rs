@@ -18,7 +18,7 @@ use super::super::ty::{Int, Ty, above_i64, element, int_of, is_float, parts_of_r
 use super::super::variants::{self, target};
 use super::super::{Engine, Typer};
 use super::whole_as_float;
-use crate::ast::{BinOp, Literal, Node, Span, TypeAnn};
+use crate::ast::{BinOp, Literal, Node, Pattern, Span, TypeAnn};
 use crate::opt::fold::const_int;
 
 #[derive(Default)]
@@ -47,26 +47,30 @@ fn bare(node: &Node) -> &Node {
     }
 }
 
-/// The values that `node` can have, one for each way through it; `None`: it has one way.
-fn ways(node: &Node) -> Option<Vec<&Node>> {
-    match node {
-        Node::Paren(inner, _) => Some(vec![&**inner]),
-        Node::Block { stmts, .. } => Some(stmts.last().into_iter().collect()),
+/// The values that `node` can have, one for each way through it; `None`: it has one way. No list is
+/// made of them: most values are asked in vain.
+fn ways(node: &Node) -> Option<impl Iterator<Item = &Node>> {
+    let (ends, arms) = match node {
+        Node::Paren(inner, _) => ([Some(&**inner), None], &[][..]),
+        Node::Block { stmts, .. } => ([stmts.last(), None], &[][..]),
         Node::If {
             then_branch,
             else_branch: Some(other),
             ..
-        } => Some(then_branch.last().into_iter().chain(other.last()).collect()),
-        Node::Match { arms, .. } => Some(arms.iter().map(|arm| &arm.body).collect()),
-        _ => None,
-    }
+        } => ([then_branch.last(), other.last()], &[][..]),
+        Node::Match { arms, .. } => ([None, None], &arms[..]),
+        _ => return None,
+    };
+    let arms = arms.iter().map(|arm| &arm.body);
+    Some(ends.into_iter().flatten().chain(arms))
 }
 
 /// The values at the ends of all ways through `node`.
 fn every_way(node: &mut Node) -> Vec<&mut Node> {
-    match ways(node) {
-        Some(_) => Typer::ends(node).into_iter().flat_map(every_way).collect(),
-        None => vec![node],
+    let split = ways(node).is_some();
+    match split {
+        true => Typer::ends(node).into_iter().flat_map(every_way).collect(),
+        false => vec![node],
     }
 }
 
@@ -82,7 +86,7 @@ fn leaves(node: &Node, below: bool, all: &mut HashSet<Key>) {
             leaves(right, true, all);
         }
         _ => match ways(node) {
-            Some(ways) => ways.into_iter().for_each(|way| leaves(way, below, all)),
+            Some(ways) => ways.for_each(|way| leaves(way, below, all)),
             None => {
                 if matches!(node, Node::Lit(Literal::Ident(_), _)) || below && read(node).is_some()
                 {
@@ -116,7 +120,7 @@ fn numbers<'a>(node: &'a Node, all: &mut Vec<&'a Node>) {
             numbers(right, all);
         }
         _ => match ways(node) {
-            Some(ways) => ways.into_iter().for_each(|way| numbers(way, all)),
+            Some(ways) => ways.for_each(|way| numbers(way, all)),
             None => all.push(node),
         },
     }
@@ -127,11 +131,81 @@ fn calculated(node: &Node) -> bool {
     match node {
         Node::Neg { .. } => true,
         Node::Binary { op, .. } => calculates(*op),
-        _ => ways(node).is_some_and(|ways| !ways.is_empty() && ways.into_iter().all(calculated)),
+        _ => ways(node)
+            .is_some_and(|mut ways| ways.next().is_some_and(calculated) && ways.all(calculated)),
+    }
+}
+
+/// Can a way through `node` bind a name in front of its value, by a statement or by a pattern?
+fn binds(node: &Node) -> bool {
+    match node {
+        Node::Block { stmts, .. } => stmts.len() > 1,
+        Node::If {
+            then_branch,
+            else_branch,
+            ..
+        } => then_branch.len() > 1 || else_branch.as_ref().is_some_and(|other| other.len() > 1),
+        Node::Match { arms, .. } => {
+            (arms.iter()).any(|arm| !matches!(arm.pattern, Pattern::Literal(_) | Pattern::Wildcard))
+        }
+        _ => false,
+    }
+}
+
+/// Is no float in `ty`, a list or a map as it is written? A name of a type is not looked up.
+fn no_float(ty: &TypeAnn) -> bool {
+    match ty {
+        TypeAnn::Generic { name, args } => {
+            matches!(name.as_str(), "array" | "map" | "Vec") && args.iter().all(no_float)
+        }
+        TypeAnn::Array { element, .. } | TypeAnn::Slice { element, .. } => no_float(element),
+        ty => *ty == TypeAnn::ScalarBool || int_of(ty).is_some(),
     }
 }
 
 impl Typer<'_> {
+    /// Can a number that `value` is made of be a float out of a list that grows? This is asked
+    /// before all else and makes nothing: most programs have no such list.
+    pub(in super::super) fn may_hold(&self, value: &Node) -> bool {
+        self.may_be_held(value, false)
+    }
+
+    /// `inside`: `node` stands behind what [`binds`] names.
+    fn may_be_held(&self, node: &Node, inside: bool) -> bool {
+        match node {
+            Node::Neg { operand, .. } => self.may_be_held(operand, inside),
+            Node::Binary {
+                op, left, right, ..
+            } if calculates(*op) => {
+                self.may_be_held(left, inside) || self.may_be_held(right, inside)
+            }
+            Node::Tuple { elements, .. } | Node::ArrayLit { elements, .. } => {
+                elements.iter().any(|part| self.may_be_held(part, inside))
+            }
+            Node::Lit(Literal::Ident(name), _) => {
+                inside || self.bound(name).is_some_and(|bound| bound.held)
+            }
+            _ => match (ways(node), read(node)) {
+                (Some(mut ways), _) => {
+                    let inside = inside || binds(node);
+                    ways.any(|way| self.may_be_held(way, inside))
+                }
+                (None, Some(list)) => inside || !self.is_without_floats(list),
+                (None, None) => false,
+            },
+        }
+    }
+
+    /// Is `list` a name, or a part of one, whose written type has no float?
+    fn is_without_floats(&self, list: &Node) -> bool {
+        match bare(list) {
+            Node::Lit(Literal::Ident(name), _) => self
+                .bound(name)
+                .is_some_and(|bound| matches!(&bound.ty, Ty::Is(ty) if no_float(ty))),
+            part => read(part).is_some_and(|list| self.is_without_floats(list)),
+        }
+    }
+
     /// Is `part` a float out of a list that grows, by its read or by its name?
     fn is_held(&mut self, part: &Node) -> bool {
         match bare(part) {
@@ -223,7 +297,7 @@ impl Typer<'_> {
                 op, left, right, ..
             } if calculates(*op) => self.held_as(left).filter(|_| self.held_as(right).is_some()),
             _ => {
-                let mut types = ways(node)?.into_iter().map(|way| self.held_as(way));
+                let mut types = ways(node)?.map(|way| self.held_as(way));
                 let first = types.next()??;
                 types.all(|ty| ty.is_some()).then_some(first)
             }
@@ -259,18 +333,14 @@ impl Typer<'_> {
 
     /// `value` goes into a place of a whole number.
     pub(in super::super) fn whole_place(&mut self, value: &Node) {
-        // Most values are a name of another type.
-        if let Node::Lit(Literal::Ident(name), _) = value {
-            if !self.bound(name).is_some_and(|bound| bound.held) {
-                return;
-            }
+        if self.may_hold(value) {
+            leaves(value, false, &mut self.float.held.whole);
         }
-        leaves(value, false, &mut self.float.held.whole);
     }
 
     /// [`Self::whole_place`] for an index or an end of a range, when it reads such a list.
     pub(in super::super) fn whole_count(&mut self, value: &Node) {
-        if calculated(value) && self.whole_numbers(value) {
+        if calculated(value) && self.may_hold(value) && self.whole_numbers(value) {
             self.whole_place(value);
         }
     }
@@ -278,6 +348,9 @@ impl Typer<'_> {
     /// The same for the value of a cast to an integer, when a whole number stands in it: elements of
     /// the list alone are calculated as floats there, `(a[0] / a[1] * a[1]) as i64`.
     pub(in super::super) fn whole_cast(&mut self, value: &Node) {
+        if !self.may_hold(value) {
+            return;
+        }
         let mut parts = Vec::new();
         numbers(value, &mut parts);
         if parts.into_iter().any(|part| !self.is_held(part)) {
@@ -288,6 +361,12 @@ impl Typer<'_> {
     /// [`Self::whole_place`] for each part of `value` whose place in `place`, a written type, is an
     /// integer or a `bool`: the value itself, or a part of a tuple or of a list.
     pub(in super::super) fn whole_typed(&mut self, value: &Node, place: Option<&TypeAnn>) {
+        if self.may_hold(value) {
+            self.whole_parts(value, place);
+        }
+    }
+
+    fn whole_parts(&mut self, value: &Node, place: Option<&TypeAnn>) {
         let Some(place) = place.map(target) else {
             return;
         };
@@ -297,22 +376,32 @@ impl Typer<'_> {
         match value {
             Node::Tuple { elements, .. } => {
                 for (at, part) in elements.iter().enumerate() {
-                    self.whole_typed(part, variants::part(Some(place), at));
+                    self.whole_parts(part, variants::part(Some(place), at));
                 }
             }
             Node::ArrayLit { elements, .. } => {
                 let part = variants::element_of(place);
-                (elements.iter()).for_each(|value| self.whole_typed(value, part.as_ref()));
+                (elements.iter()).for_each(|value| self.whole_parts(value, part.as_ref()));
             }
             _ => {
-                let ways = ways(value).unwrap_or_default();
-                (ways.into_iter()).for_each(|way| self.whole_typed(way, Some(place)));
+                let ways = ways(value).into_iter().flatten();
+                ways.for_each(|way| self.whole_parts(way, Some(place)));
             }
         }
     }
 
+    /// [`Self::whole_typed`] for the result of the function.
+    pub(in super::super) fn whole_result(&mut self, value: &Node) {
+        let place = self.result.take();
+        self.whole_typed(value, place.as_ref());
+        self.result = place;
+    }
+
     /// `value` goes into the collection `list`: no build stores a float in one that grows.
     pub(in super::super) fn whole_part(&mut self, value: &Node, list: &Ty) {
+        if !self.may_hold(value) {
+            return;
+        }
         let grows = matches!(list, Ty::Is(TypeAnn::Generic { name, .. }) if name == "array");
         match element(list.clone()) {
             Ty::Is(of) if is_float(&of) => {
@@ -423,7 +512,8 @@ impl Typer<'_> {
         {
             // Its value was the whole number of the calculation in each program that 0.10.8 built.
             let float = self.float.held.floats.contains(span);
-            if !float && calculated(value) && self.whole_numbers(value) {
+            let open = !float && calculated(value) && self.may_hold(value);
+            if open && self.whole_numbers(value) {
                 self.whole_place(value);
                 self.float.held.named.insert(*span);
             } else {
