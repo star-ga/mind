@@ -13,7 +13,7 @@
 //! [`crate::ast::SourceSpelling::local_heads`]; the type checker refuses it.
 
 use super::local_kinds::{Init, Items};
-use super::{P, ParseError, local_inits};
+use super::{P, ParseError, local_inits, paths::without_owner};
 use crate::ast::{Literal, MatchArm, Module, Node, Param, Pattern, Span, TypeAnn};
 use crate::parser::import_words::Words;
 use crate::type_checker::nerve_walk::for_each_child;
@@ -322,7 +322,8 @@ impl<'m> Walk<'m> {
         let Some(head) = self.dotted_head(span.start()) else {
             return;
         };
-        let (member, args) = if let Some(path) = name.strip_prefix(&format!("{head}::")) {
+        let own = format!("{head}::");
+        let (member, args) = if let Some(path) = without_owner(name).strip_prefix(&own) {
             match path.split_once('.') {
                 Some((member, _)) => (member, None),
                 None => (path, args),
@@ -348,7 +349,7 @@ impl<'m> Walk<'m> {
         }
         let left = self.src[..value].trim_ascii_end();
         let left = left.strip_suffix(b"=").unwrap_or(left).trim_ascii_end();
-        // The fold wrote `E::V` for `E.V`.
+        let name = without_owner(name); // the fold wrote `E::V` for `E.V`
         let len = name.len() - usize::from(name.contains("::"));
         Span::new(left.len().saturating_sub(len), value)
     }

@@ -15,6 +15,13 @@ use super::{P, ParseError};
 use crate::ast::{Literal, Node, Span};
 
 impl P<'_> {
+    /// The path `ident` at `start` as the project names the variant of an enum that it has twice. A
+    /// local that wins at the dot (`local_heads.rs`) keeps its words.
+    pub(super) fn variant_path(&self, ident: String, start: usize) -> String {
+        let key = (!self.local_heads.contains(&start)).then(|| self.module_variant_key(&ident));
+        key.flatten().unwrap_or(ident)
+    }
+
     pub(super) fn parse_path_expr(
         &mut self,
         ident: String,
@@ -64,4 +71,12 @@ impl P<'_> {
         self.record_qualifier(span, qualifier);
         self.spelling.path_qualifiers.push(span);
     }
+}
+
+/// `E::V` for `crate.m::E::V`, the name of a variant of an enum that the project has twice.
+pub(super) fn without_owner(name: &str) -> &str {
+    let owner = name
+        .rfind("::")
+        .and_then(|end| name[..end].rfind(['.', ':']));
+    owner.map_or(name, |at| &name[at + 1..])
 }
