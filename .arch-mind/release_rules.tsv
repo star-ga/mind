@@ -1,0 +1,19 @@
+# The two rules of the architecture gate that this release has of its own (scripts/arch_release_rules.py
+# says what each row means). The fields have a tab between them.
+depth	7
+purity	0.10.9	8000	8500
+new-float	std/detmath_arc.mind	tests/float_modules_targets.rs
+new-float	std/detmath_circle.mind	tests/float_modules_targets.rs
+new-float	std/detmath_exp.mind	tests/float_modules_targets.rs
+new-float	std/detmath_hypot.mind	tests/float_modules_targets.rs
+new-float	std/detmath_limbs.mind	tests/float_modules_targets.rs
+new-float	std/detmath_power.mind	tests/float_modules_targets.rs
+new-float	std/detmath_power_rows.mind	tests/float_modules_targets.rs
+new-float	std/detmath_sine.mind	tests/float_modules_targets.rs
+new-float	std/detmath_whole.mind	tests/float_modules_targets.rs
+new-float	std/num.mind	tests/float_modules_targets.rs
+new-float	std/string_f64.mind	tests/float_modules_targets.rs
+new-os	runtime-support/mind_map_text.mind	__mind_write
+new-os	std/fs_dir.mind	close,mind_fs_closedir,mind_fs_opendir,mind_fs_readdir,mind_fs_walk_identity,mind_fs_walk_list,mind_fs_walk_open,mind_fs_walk_remove
+new-os	std/fs_text.mind	close,mind_fs_open,write
+was-pure	std/toml.mind	tv_float_value(h: i64) -> f64

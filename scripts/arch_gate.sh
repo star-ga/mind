@@ -13,6 +13,8 @@
 #      not demanding absolute floors main has never met),
 #   6. ARCH_BASE_REF is set and is not a proper ancestor of HEAD, or
 #   7. the run is a GitHub Actions run and ARCH_BASE_REF is not set.
+# Two rules have limits of their own for release 0.10.9 (.arch-mind/release_rules.tsv, scripts/arch_release_rules.py):
+# an import chain has 7 modules at most, and 80 percent of the modules are pure, 85 percent again from the next version on.
 # Base (ARCH_BASE_REF; .github/workflows/ci.yml names it for each event): the
 # main tip that this change lands on, never a later main, never a commit from
 # inside the change. pull_request: HEAD^1, the base parent of the merge commit.
@@ -48,8 +50,10 @@ if [ "${1:-}" = "--self-test" ]; then
   # words there, so the first two looks are red. gone NAME: a check in S, the first evidence call has another name. MANY: for a tenth call.
   add() { sed -i '0,/^pub fn .* -> i64 {$/s//&\n    '"$2"'/' "$1"; }; check() { add "$1" 'if 1 > 2 { return 0; }'; }
   gone() { check "$S"; sed -i '0,/\bevidence_record(/s//'"$1"'(/' "$E"; }; MANY="$(printf 'if a > %d { return 0; } ' $(seq 1000))"
-  git clone -q --shared --no-hardlinks . "$T/tree" && g checkout -q --detach "$(git rev-parse HEAD)" && g rm -rq . ':!std' ':!scripts' ':!.arch-mind' || exit 1
+  git clone -q --shared --no-hardlinks . "$T/tree" && g checkout -q --detach "$(git rev-parse HEAD)" && g rm -rq . ':!std' ':!scripts' ':!.arch-mind' ':!runtime-support' ':!Cargo.toml' ':!tests/float_modules_targets.rs' || exit 1
   g for-each-ref --format='delete %(refname)' refs/heads | g update-ref --stdin || exit 1  # a run on main has a local main, a pull request has none
+  pure() { for n in $(seq "$1" "$2"); do printf 'pub fn arch_pure_%d(a: i64) -> i64 {\n    a\n}\n' "$n" > "$T/tree/std/arch_pure_$n.mind"; done; }
+  pure 1 50 # without examples and tools the share of pure modules is under its floor
   commit "std alone, for speed"; START="$(g rev-parse HEAD)"; g update-ref refs/remotes/origin/main "$START"; release "$START"
   NEW="$(for n in $(seq 20); do printf 'pub fn arch_new_%d(a: i64) -> i64 {\n' "$n"; printf '    if a > %d { return 1; }\n' $(seq "$n"); printf '    a\n}\n'; done)"
   echo "$NEW" > "$N"; planted "a new file with no evidence call (the second look)" 0 "^OK: all .* HEAD^1\.$"
@@ -71,6 +75,23 @@ if [ "${1:-}" = "--self-test" ]; then
   check "$S"; g tag -d "$LOOK_TAG" > /dev/null; planted "no tag" 0 "third look: no loss against the merge base with origin/main"
   g update-ref -d refs/remotes/origin/main; check "$S"; g tag -d "$LOOK_TAG" > /dev/null; planted "no tag and no main" 1 "third look: NOT_RUN"
   check "$S"; TAG_HEAD=1 planted "the tag stands on the change itself" 1 "third look: NOT_RUN"
+  # The two rules of this release (scripts/arch_release_rules.py), each planted case for its own reason.
+  R="$T/tree/.arch-mind/release_rules.tsv"; TOML="$T/tree/std/toml.mind"; M="$T/tree/Cargo.toml"; BITS="$T/tree/tests/float_modules_targets.rs"
+  float() { printf 'pub fn arch_float(a: f64) -> f64 {\n    a\n}\n' >> "$1"; }; next() { sed -i '0,/^version = .*/s//version = "0.10.10"/' "$M"; }
+  printf 'import std.toml;\npub fn arch_deep(a: i64) -> i64 {\n    a\n}\n' > "$N"; planted "a chain of 8 modules" 1 "longest import chain 8, limit 7"
+  sed -i 's/^depth\t7$/depth\t8/' "$R"; planted "a higher limit of the chain" 1 "the limit of the import chain went up from 7 to 8"
+  float "$S"; planted "a pure module made impure" 1 "std/string.mind is pure on the base and impure now"
+  float "$N"; planted "a new impure module without a row" 1 "std/arch_self_new.mind is new, impure by float and has no row"
+  rm "$T"/tree/std/arch_pure_*; planted "too few pure modules" 1 "is under the floor 8000 of version 0.10.9"
+  next; planted "the next version with the share of this one" 1 "is under the floor 8500 of version 0.10.10"
+  pure 51 200; next; planted "the next version with the row was-pure" 1 "the row was-pure ended with 0.10.9, and this is 0.10.10"
+  float "$TOML"; planted "a second function with a float in std.toml" 1 "std/toml.mind: the functions with a float are"
+  sed -i 's/fn tv_float_value(h: i64)/fn tv_float_value(h: i64, k: i64)/' "$TOML"; planted "another signature in std.toml" 1 "std/toml.mind: the functions with a float are"
+  printf 'was-pure\tstd/string.mind\tarch_float(a: f64) -> f64\n' >> "$R"; float "$S"; planted "a second row was-pure" 1 "one row was-pure at most, not 2"
+  sed -i '/^new-os\tstd\/fs_text/s/,write$//' "$R"; planted "a call of the system that its row does not have" 1 "std/fs_text.mind: its calls of the system are"
+  sed -i 's/"detmath_arc"/"detmath_ark"/' "$BITS"; planted "a test that does not name its module" 1 "std/detmath_arc.mind: its test .* does not name it"
+  sed -i 's/^#!\[cfg(all(/&unix, /' "$BITS"; planted "a test for some targets only" 1 "does not run on each target: \['unix'\]"
+  printf 'new-float\tstd/string.mind\ttests/float_modules_targets.rs\n' >> "$R"; planted "a row that nobody needs" 1 "std/string.mind: the row new-float is not needed"
   [ "$bad" = 0 ] && echo "asserted=$ran"; exit "$bad"
 fi
 
@@ -252,47 +273,12 @@ done
 python3 - "$AM_ROOT/tools" "$BASE_DIR/.arch-mind/rules.mind" ".arch-mind/rules.mind" "$BASE_SCAN" "$HEAD_SCAN" "$BASE_REF" "$OLD_SCAN" "$BASE_FIX" "$FIX" "$LOOK_DIR" "$LOOK_NAME" <<'PY'
 import json
 import sys
-from collections import Counter
 from pathlib import Path
 
 tools_dir, base_rules_path, head_rules_path, base_scan_path, head_scan_path, base_ref, old_scan_path, base_fix, head_fix, look_dir, look_name = sys.argv[1:]
-sys.path.insert(0, tools_dir)
+sys.path[:0] = [tools_dir, "scripts"]
+import arch_release_rules as parts  # noqa: E402
 import rules_engine as eng  # noqa: E402
-
-def evidence(tree, only=None):  # evidence calls (module, function, callee), branch words, and names where they are no call
-    import mind_reflect as mr, summary  # noqa: E401
-    calls, words, names, call_at = Counter(), Counter(), Counter(), mr._fx._calls.call_at
-    for rel in mr.select_files(Path(tree), mr._scope.Scope.from_entries(eng.load_scope(Path(tree, ".arch-mind/rules.mind")))):
-        if (only is None or rel in only) and summary._is_architectural(mr.module_name_for_rel(rel)[0]):
-            tokens = mr._lex.lex(text := Path(tree, rel).read_text(encoding="utf-8", errors="replace"))
-            words[rel] = sum(t.kind in ("id", "op") and mr.RE_DECISION.fullmatch(t.text) is not None for t in tokens)
-            enums = {j for i, t in enumerate(tokens) if t.text == "enum" for j in range(i, mr._lex.matching_brace(tokens, i))}
-            names.update((rel, t.text) for i, t in enumerate(tokens) if t.kind == "id" and (i in enums or not call_at(tokens, i) or tokens[i - 2].text == "#"))
-            calls.update((rel, it.name + " in a block" * (sum((t.text == "{") - (t.text == "}") for t in tokens[:it.head] if t.kind == "op") > 0),
-                          f"{c.qualifier}.{c.name}".lstrip(".")) for it in mr._parse.scan(tokens, text) if it.kind == "fn"
-                         for c in mr._fx.decl_facts(tokens, it.kw, it.last, it.name, text, bodiless=it.bodiless).calls
-                         if mr.RE_EVIDENCE_CALL.fullmatch(c.name + "("))
-    return calls, words, names
-
-def third_look(tree, name):
-    old, old_words, old_names = evidence(tree) if tree else (Counter(),) * 3
-    if not old:
-        print(f"  third look: NOT_RUN: {name}{' holds no evidence call' if tree else ''}")
-        return False
-    mods, known = sorted({m for m, _, _ in old}), {c for _, _, c in old}
-    new, new_words, new_names = evidence(".", mods)
-    bad = [f"lost against {name}: {n} x {callee} in {fn} of {mod}" for (mod, fn, callee), n in sorted((old - new).items())]
-    bad += sorted({f"the name {w} stands for two things in {m}" for m, fn, callee in old
-                   for w, most in ((fn.split()[0], 1), (callee, old_names[m, callee])) if new_names[m, w] > most})
-    for label, group in [(m, [m]) for m in mods] + [("these modules together", mods)]:
-        (oc, ow), (nc, nw) = ((sum(n for (m, _, c), n in calls.items() if m in group and c in known), sum(w[m] for m in group))
-                              for calls, w in ((old, old_words), (new, new_words)))
-        bad += [f"the quotient of {label}"] * (nc * ow < oc * nw)
-        print(f"  third look: {label}: evidence calls for 10000 branch words {10000 * oc / (ow or 1):.2f} ({oc}/{ow}) -> "
-              f"{10000 * nc / (nw or 1):.2f} ({nc}/{nw}) {'LOWER' if nc * ow < oc * nw else 'not lower'}")
-    print("".join(f"  third look: LOSS: {b}\n" for b in bad) + f"  third look: {'LOSS' if bad else 'no loss'} against {name}; it counts calls "
-          "by name, no comment and no declaration, and does not ask whether a call is reached")
-    return not bad
 
 base_rules = eng.load_rules(Path(base_rules_path))
 head_rules = eng.load_rules(Path(head_rules_path))
@@ -338,6 +324,12 @@ old_scan = json.loads(Path(old_scan_path).read_text(encoding="utf-8"))
 base_sum, head_sum = (json.loads(Path(p).read_text(encoding="utf-8"))["_aggregated_for_phase_a"] for p in (base_fix, head_fix))
 DENSITY = {"evidence_chain_density": "sum_evidence_calls", "governance_kernel_coverage": "sum_protected_decls"}
 
+try:
+    release = parts.ReleaseRules(Path("."), Path(base_rules_path).parents[1])
+except (OSError, ValueError, KeyError) as error:
+    print(f"::error::the rules of this release: {error}", file=sys.stderr)
+    sys.exit(1)
+
 print(f"arch-mind baseline comparison against {base_ref} (pin={eng.__file__}):")
 regressions, third = [], ""
 for rule in head_rules:
@@ -366,13 +358,18 @@ for rule in head_rules:
     else:
         dir_ok = False
 
-    note = ""
+    note, said = "", []
+    if rule.metric == "depth_q16":
+        dir_ok, said = release.depth(int(head_sum["longest_path"]))
+    elif rule.metric == "q16_determinism_purity":
+        dir_ok, said = release.purity(h_raw, hq >= bq)
+    print("".join(f"  release rule: {line}\n" for line in said), end="")
     if rule.metric in DENSITY and rule.op == "ge":
         oq, bn, hn = int(old_scan[rule.metric]), int(base_sum[DENSITY[rule.metric]]), int(head_sum[DENSITY[rule.metric]])
         dir_ok = (dir_ok or (oq >= bq and head_abs_ok)) and hn >= bn
         note = f" count {bn} -> {hn}, files of the base alone q16={oq}"
         if not dir_ok and head_abs_ok and rule.metric == "evidence_chain_density":
-            dir_ok = third_look(look_dir, look_name) and third_look(Path(base_rules_path).parents[1], base_ref)
+            dir_ok = parts.third_look(look_dir, look_name) and parts.third_look(Path(base_rules_path).parents[1], base_ref)
             note += (third := f" ({rule.name} by the third look alone)" if dir_ok else "")
 
     # Any rule that passed its absolute floor on base must still pass its

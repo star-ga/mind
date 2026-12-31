@@ -22,7 +22,7 @@ agent_lane_max_wait_s = 900
 name = "arch-rules"
 runs_on = "linux-x86_64"
 required = false
-inputs = ["**/*.mind", ".arch-mind/rules.mind", "scripts/arch_gate.sh"]
+inputs = ["**/*.mind", ".arch-mind/rules.mind", ".arch-mind/release_rules.tsv", "scripts/arch_gate.sh", "scripts/arch_release_rules.py", "tests/float_modules_targets.rs"]
 toolchain = ["arch-mind"]
 env = { ARCH_BASE_REF = "origin/main" }
 steps = ["bash scripts/arch_gate.sh"]
