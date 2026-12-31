@@ -119,7 +119,7 @@ impl Decls {
                 return fact.is_read_back()
                     || self.may_be_address(inner, &self.value_fact(inner, env), env);
             }
-            Node::Call { callee, .. } if self.names_variant(callee) => return true,
+            Node::Call { callee, .. } if self.names_variant(callee) => return fact.is_number(),
             Node::Lit(Literal::Ident(name), _) => env.get(name).and_then(|bound| bound.site),
             _ => None,
         };
