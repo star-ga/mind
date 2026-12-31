@@ -5,7 +5,7 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind`
-**Files:** 4258 | **Est. tokens:** ~6,931,325
+**Files:** 4255 | **Est. tokens:** ~6,931,325
 **Generated:** 2026-12-28 18:26 UTC
 
 ## Token Budget Guide
