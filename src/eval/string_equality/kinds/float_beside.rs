@@ -15,12 +15,14 @@ use super::two_kinds::is_marked;
 use super::{Aside, Num};
 use crate::ast::{BinOp, Literal, Node, TypeAnn};
 
-fn whole_key(name: &str) -> String {
-    format!("@whole {name}")
-}
+/// The two marks of a name: it holds such a whole number, or an element of a list of floats.
+const WHOLE_MARK: &str = "@whole";
+const HELD_MARK: &str = "@held";
 
-fn held_key(name: &str) -> String {
-    format!("@held {name}")
+/// Has `name` the mark `kind`? The mark alone stands in `env` too, when any name has it: a program
+/// without a list of floats asks for no key of a name.
+fn has_mark(kind: &str, name: &str, env: &Env) -> bool {
+    env.contains_key(kind) && is_marked(&format!("{kind} {name}"), name, env)
 }
 
 /// Is `node` a calculation? Only one is asked for its parts: the fact of another value, as of a list
@@ -37,13 +39,21 @@ fn is_calculation(node: &Node) -> bool {
     }
 }
 
-fn mark(env: &mut Env, name: &String, key: String) {
+fn mark(env: &mut Env, name: &String, kind: &str) {
     let bound = Bound {
         fact: Fact::Any,
         site: Some((site(name), false)),
         shape: None,
     };
-    env.insert(key, bound);
+    env.insert_new(kind, bound.clone());
+    env.insert(format!("{kind} {name}"), bound);
+}
+
+fn without_floats(fact: &Fact) -> bool {
+    match fact {
+        Fact::Elems(of, _) | Fact::Map(of, _) => without_floats(of),
+        fact => matches!(Of::fact(fact), Some(Of::Integer | Of::Truth)),
+    }
 }
 
 impl Decls {
@@ -57,9 +67,9 @@ impl Decls {
     ) -> Fact {
         let float = self.contradicted.float_stores.contains(&site(name));
         let open = !float && is_calculation(value) && fact.is_number() && Of::fact(&fact).is_none();
-        match open.then(|| self.whole_numbers(value, env)).flatten() {
-            Some(true) => Fact::number(Num::Is("i64")),
-            _ => fact,
+        match open && self.is_whole_sum(value, env) {
+            true => Fact::number(Num::Is("i64")),
+            false => fact,
         }
     }
 
@@ -75,16 +85,15 @@ impl Decls {
         if ann.is_some() || self.contradicted.float_stores.contains(&site(name)) {
             return;
         }
-        let whole = self.holds_whole_name(value, env)
-            || is_calculation(value) && self.whole_numbers(value, env) == Some(true);
-        let key = if whole {
-            whole_key(name)
+        let whole = self.holds_whole_name(value, env) || self.is_whole_sum(value, env);
+        let kind = if whole {
+            WHOLE_MARK
         } else if self.reads_held(value, env) {
-            held_key(name)
+            HELD_MARK
         } else {
             return;
         };
-        mark(next, name, key);
+        mark(next, name, kind);
     }
 
     /// The same for the name `var` of a row of `list`.
@@ -96,14 +105,30 @@ impl Decls {
         env: &Env,
     ) {
         if self.holds_floats(list, env) {
-            mark(row, var, held_key(var));
+            mark(row, var, HELD_MARK);
         }
     }
 
     /// Is `list` a list or a map of floats that grows?
     fn holds_floats(&self, list: &Node, env: &Env) -> bool {
+        if self.is_without_floats(list, env) {
+            return false;
+        }
         match self.value_fact(list, env) {
             Fact::Elems(of, Aside(true)) | Fact::Map(of, _) => Of::fact(&of) == Some(Of::Float),
+            _ => false,
+        }
+    }
+
+    /// Is `list` a name, or a part of one, whose lists hold no float? No fact is copied for it.
+    fn is_without_floats(&self, list: &Node, env: &Env) -> bool {
+        match list {
+            Node::Paren(inner, _) => self.is_without_floats(inner, env),
+            Node::IndexAccess { receiver, .. } => self.is_without_floats(receiver, env),
+            Node::Lit(Literal::Ident(name), span) => {
+                let bound = self.local(name, *span, env);
+                bound.is_some_and(|bound| without_floats(&bound.fact))
+            }
             _ => false,
         }
     }
@@ -112,7 +137,7 @@ impl Decls {
     fn reads_held(&self, node: &Node, env: &Env) -> bool {
         let list = match node {
             Node::Paren(inner, _) => return self.reads_held(inner, env),
-            Node::Lit(Literal::Ident(name), _) => return is_marked(&held_key(name), name, env),
+            Node::Lit(Literal::Ident(name), _) => return has_mark(HELD_MARK, name, env),
             Node::IndexAccess { receiver, .. } => receiver,
             Node::MethodCall {
                 receiver, method, ..
@@ -125,7 +150,7 @@ impl Decls {
     /// Does `node` hold the whole number of such a calculation, by its name or in one of its parts?
     pub(super) fn holds_whole_name(&self, node: &Node, env: &Env) -> bool {
         match node {
-            Node::Lit(Literal::Ident(name), _) => is_marked(&whole_key(name), name, env),
+            Node::Lit(Literal::Ident(name), _) => has_mark(WHOLE_MARK, name, env),
             Node::Paren(inner, _) | Node::Neg { operand: inner, .. } => {
                 self.holds_whole_name(inner, env)
             }
@@ -133,6 +158,24 @@ impl Decls {
                 self.holds_whole_name(left, env) || self.holds_whole_name(right, env)
             }
             _ => false,
+        }
+    }
+
+    /// Is `node` a calculation of whole numbers with one out of a list of floats that grows? The
+    /// reads are asked first: most programs have none, and the facts of all parts cost more.
+    fn is_whole_sum(&self, node: &Node, env: &Env) -> bool {
+        is_calculation(node)
+            && self.has_held(node, env)
+            && self.whole_numbers(node, env) == Some(true)
+    }
+
+    fn has_held(&self, node: &Node, env: &Env) -> bool {
+        match node {
+            Node::Paren(inner, _) | Node::Neg { operand: inner, .. } => self.has_held(inner, env),
+            Node::Binary { left, right, .. } if is_calculation(node) => {
+                self.has_held(left, env) || self.has_held(right, env)
+            }
+            _ => self.reads_held(node, env),
         }
     }
 
@@ -157,7 +200,7 @@ impl Decls {
 
     /// Does the name `name` of such a whole number get another float in `value`?
     pub(in super::super) fn is_float_store(&self, name: &str, value: &Node, env: &Env) -> bool {
-        is_marked(&whole_key(name), name, env)
+        has_mark(WHOLE_MARK, name, env)
             && Of::fact(&self.value_fact(value, env)) == Some(Of::Float)
             && self.whole_numbers(value, env).is_none()
     }
@@ -167,6 +210,9 @@ impl Decls {
         let Node::Binary { left, right, .. } = node else {
             return;
         };
+        if !env.contains_key(WHOLE_MARK) {
+            return;
+        }
         let float = |node: &Node| {
             Of::fact(&self.value_fact(node, env)) == Some(Of::Float)
                 && self.whole_numbers(node, env).is_none()

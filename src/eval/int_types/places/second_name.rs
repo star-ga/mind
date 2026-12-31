@@ -160,7 +160,7 @@ impl Typer<'_> {
             } else {
                 self.whole_typed(arg, param);
             }
-            if first_kept == 0 {
+            if first_kept == 0 && self.may_hold(arg) {
                 let place = self.payload_of(callee, |_, part| part == at);
                 self.whole_typed(arg, Some(&place.ann()));
             }
