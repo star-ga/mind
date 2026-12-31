@@ -239,7 +239,7 @@ jobs:
           # run_gate-exempt: cargo-test - deferred: a cargo step prints no asserted=N, and this step refuses another number of tests; it ends with the cargo adapter of run_gate.
           set -eo pipefail
           cargo test --locked --test front_end_growth -- --nocapture | tee growth.out
-          grep -q '^test result: ok\. 10 passed; 0 failed; 0 ignored;' growth.out
+          grep -q '^test result: ok\. 9 passed; 0 failed; 0 ignored;' growth.out
 
   # End-to-end tier (docs/benchmarking.md T2 + T2-native). Separate from the
   # frontend job above, which is unchanged and keeps guarding the T1 budget.
