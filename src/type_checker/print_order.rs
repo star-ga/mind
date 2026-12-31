@@ -240,8 +240,11 @@ fn leaves(node: &Node, looped: bool) -> bool {
     let looped = match node {
         Node::Closure(..) | Node::FnDef(..) => return false,
         Node::Try { .. } | Node::Return { .. } => return true,
+        #[cfg(feature = "std-surface")]
         Node::Break { .. } | Node::Continue { .. } => return !looped,
-        Node::While { .. } | Node::For { .. } | Node::ForEach { .. } => true,
+        #[cfg(feature = "std-surface")]
+        Node::While { .. } => true,
+        Node::For { .. } | Node::ForEach { .. } => true,
         _ => looped,
     };
     let mut found = false;
