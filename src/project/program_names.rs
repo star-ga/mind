@@ -12,8 +12,10 @@ pub(crate) mod late_std;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::ast::{Module, Node};
-use crate::project::stdlib::{IMPLICIT_STD_MODULES, bundled_module_ast};
+use crate::project::free_names;
+use crate::project::stdlib::{IMPLICIT_STD_MODULES, bundled_module_ast, given_on::with_given};
 use crate::test::std_import_fns::std_link_set::{AMBIENT_STD, runtime_stands_first};
+use crate::type_checker::nerve_walk::walk;
 use crate::type_checker::resolve::std_names::declares_fn_without_import;
 
 /// The functions of one module: name and `pub`, or listed by its `export { ... }`.
@@ -76,6 +78,36 @@ fn asks_for_import(name: &str) -> bool {
 fn declares_pub(module: &str, name: &str) -> bool {
     let ast = bundled_module_ast(module);
     ast.is_some_and(|ast| functions(ast).get(name) == Some(&true))
+}
+
+/// The bare names that `module` calls, without a closure of the name.
+pub(crate) fn called(module: &Module) -> BTreeSet<&str> {
+    let mut out = BTreeSet::new();
+    for item in &module.items {
+        walk(item, &mut |node| {
+            if let Node::Call { callee, .. } = node {
+                out.insert(callee.as_str());
+            }
+        });
+    }
+    let free = free_names(module);
+    out.retain(|name| free.contains(&(None, name)));
+    out
+}
+
+/// The functions that the std modules among `imports`, the paths of a file, give to it.
+pub(crate) fn given_by_imports(imports: &[String]) -> BTreeSet<String> {
+    // `use std.vec.vec_free` names a function of the module before its last word.
+    let front = |path: &String| path.rsplit_once('.').map(|(front, _)| front.to_string());
+    let paths = imports
+        .iter()
+        .flat_map(|path| front(path).into_iter().chain([path.clone()]));
+    let modules = with_given(paths);
+    let asts = modules
+        .iter()
+        .filter_map(|module| bundled_module_ast(module));
+    let all = asts.flat_map(functions).filter(|(_, public)| *public);
+    all.map(|(name, _)| name).collect()
 }
 
 /// Is `name` a variant of the `Option` or the `Result` of the language?

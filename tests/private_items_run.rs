@@ -352,13 +352,17 @@ fn a_use_of_a_type_is_no_use_of_a_function_with_its_name() {
     // The twins: a private type and a private function that another file uses keep the warning.
     let own = "type W = i64;\nstruct V { x: i64 }\nfn w(x: i64) -> i64 { return x; }\npub fn g() -> i64 { return 0; }\n";
     for (row, body, said) in [
-        ("private_alias", "let x: W = 3; print(x);", "`W` of `a`"),
         (
-            "private_record",
+            "beside_private_alias",
+            "let x: W = 3; print(x);",
+            "`W` of `a`",
+        ),
+        (
+            "beside_private_record",
             "let v = V { x: 3 }; print(v.x);",
             "`V` of `a`",
         ),
-        ("private_function", "print(w(3));", "`w` of `a`"),
+        ("beside_private_function", "print(w(3));", "`w` of `a`"),
     ] {
         let main = main_of("import a;\n", body);
         gives(row, &main, &[("a", own)], "3");

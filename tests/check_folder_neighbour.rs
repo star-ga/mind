@@ -294,3 +294,62 @@ fn a_call_to_a_neighbour_keeps_its_answer_with_no_project() {
         }
     }
 }
+
+/// With no project a file still hears of a fault in a record or an enum of the file beside it, also
+/// next to a call of a built-in name that the other file has a function for, and inside of one.
+#[test]
+fn a_fault_in_a_type_of_a_neighbour_is_said_with_no_project() {
+    let types = "struct P {\n    x: i64,\n    y: i64,\n}\n\nenum Color {\n    Red,\n    Green,\n}\n\n\
+                 fn max(a: i64, b: i64) -> i64 {\n    return 6;\n}\n";
+    let float = "let r: f64 = max(9.5, 2.5);\n    ";
+    for (body, wanted) in [
+        (
+            "let p = P { x: 1, y: 2, z: 3 };\n    return p.x;",
+            "has no field `z`",
+        ),
+        (
+            "let p = P { x: 1 };\n    return p.x;",
+            "has no value for field `y`",
+        ),
+        (
+            "let c = Color::Red;\n    match c {\n        Color::Red => {\n            return 1;\n        },\n    }",
+            "missing variant(s) `Color::Green`",
+        ),
+        (
+            "return max(3, P { x: 1, y: 2, z: 3 }.x);",
+            "has no field `z`",
+        ),
+    ] {
+        for before in ["", float] {
+            let dir = tempfile::tempdir().expect("a folder");
+            let main = format!("fn main() -> i64 {{\n    {before}{body}\n}}\n");
+            for (name, text) in [("x1.mind", types), ("main.mind", &main)] {
+                fs::write(dir.path().join(name), text).expect("a source");
+            }
+            let lines = lines_of(dir.path(), &["."]);
+            assert_eq!(lines.len(), 1, "{main}{lines:?}");
+            assert!(lines[0].contains(wanted), "{main}{lines:?}");
+        }
+    }
+}
+
+/// The same for a function of a std module that the file imports, bare and as a method.
+#[test]
+fn a_function_of_an_imported_std_module_is_not_the_one_of_a_program_beside_it() {
+    let own =
+        "fn vec_free(v: i64) -> i64 {\n    return v;\n}\n\nfn main() -> i64 {\n    return 0;\n}\n";
+    for call in ["vec_free(v);", "v.free();"] {
+        let dir = tempfile::tempdir().expect("a folder");
+        let main = format!(
+            "import std.vec;\n\nfn main() -> i64 {{\n    let v: Vec = vec_new();\n    {call}\n    return 0;\n}}\n"
+        );
+        for (name, text) in [
+            ("main.mind", main.as_str()),
+            ("x0.mind", own),
+            ("x1.mind", own),
+        ] {
+            fs::write(dir.path().join(name), text).expect("a source");
+        }
+        assert_eq!(lines_of(dir.path(), &["."]), Vec::<String>::new(), "{call}");
+    }
+}

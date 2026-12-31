@@ -7,13 +7,13 @@
 //! run the function of another file: such a program is refused, and the place to change is named.
 //! Which function a call means is the answer of the type check (`lookup_visible_fn_owned`).
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use super::{NativeSource, ScopeRefusal, captured_text, refuse};
 use crate::ast::{Module, Node};
 use crate::project::active_module_table::{FileScopeGuard, lookup_visible_fn_owned};
-use crate::project::free_names;
 use crate::project::link_names::FileScope;
+use crate::project::program_names::called;
 use crate::qualified_enums::ModuleGuard;
 use crate::type_checker::nerve_walk::walk;
 use crate::type_checker::resolve::BARE_BUILTINS;
@@ -29,21 +29,6 @@ fn functions(module: &Module) -> BTreeMap<String, bool> {
         });
     }
     own
-}
-
-/// The bare names that `module` calls, without a closure of the name.
-fn called(module: &Module) -> BTreeSet<&str> {
-    let mut out = BTreeSet::new();
-    for item in &module.items {
-        walk(item, &mut |node| {
-            if let Node::Call { callee, .. } = node {
-                out.insert(callee.as_str());
-            }
-        });
-    }
-    let free = free_names(module);
-    out.retain(|name| free.contains(&(None, name)));
-    out
 }
 
 /// Under the installed scope of the project: `sources` are its linked files.
