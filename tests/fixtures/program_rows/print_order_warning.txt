@@ -1,4 +1,5 @@
-# The warning `print_order`: a `print` for which 0.10.8 wrote other bytes, or could do so.
+# The warning `print_order`: a `print` for which 0.10.8 wrote other bytes in a run that ends well, or
+# could do so. An argument that can only stop the program has none.
 # One section is one program, read by tests/program_rows_run.rs. `once`: `mindc check` has this
 # warning and no other. `silent`: it has not, for the bytes are those of 0.10.8.
 
@@ -52,27 +53,53 @@ pub fn far(x: i64) -> i64 { print(x); return x; }
 import std.io;
 fn main() -> i64 { let b = __mind_alloc(8); __mind_store_i8(b, 88); print("a ", io.print_bytes(b, 1)); return 0; }
 
-=== division_by_a_name | once print_order | can stop
+=== division_by_a_name | silent print_order
 fn main() -> i64 { let z = __mind_argc(); print("a ", 10 / z); return 0; }
 
-=== assert_in_a_call | once print_order | can stop
+=== assert_in_a_call | silent print_order
 fn sure(x: i64) -> i64 { assert x > 0, "too small"; return x; }
 fn main() -> i64 { print("b ", sure(7)); return 0; }
 
-=== element_of_a_list | once print_order | can stop
+=== element_of_a_list | silent print_order
 fn at(i: i64) -> i64 { let t: [i64; 3] = [1, 2, 3]; return t[i]; }
 fn main() -> i64 { print("b ", at(2)); return 0; }
 
 === names_and_sums | silent print_order
 fn main() -> i64 { let a = 1; let b = 2; print("a ", a + b, "b ", b, a * 7, a / 2, 0 - a); return 0; }
 
-=== division_of_floats | silent print_order
-fn mean(sum: f64, n: i64) -> f64 { return sum / (n as f64); }
-fn main() -> i64 { let all = 7.5; let n = 3; print("mean ", mean(all, n), " ", all / (n as f64), "\n"); return 0; }
+=== unwrap_of_an_option | silent print_order
+fn main() -> i64 { let o = Some(7); print("a ", o.unwrap()); return 0; }
 
-=== name_of_a_float_and_of_a_number | once print_order | can stop
-fn half(x: f64) -> f64 { return x / 2.0; }
-fn main() -> i64 { let z = __mind_argc(); if z > 5 { let z = 1.5; print(half(z)); } print("a ", 10 / z); return 0; }
+=== element_of_a_list_and_a_print_in_one_function | once print_order | can write
+fn at(i: i64) -> i64 { let t: [i64; 3] = [1, 2, 3]; print("at "); return t[i]; }
+fn main() -> i64 { print("b ", at(2)); return 0; }
+
+=== question_mark_in_an_argument | once print_order | can leave the function or the loop
+fn half(n: i64) -> Result<i64, i64> { if n % 2 == 0 { return Ok(n / 2); } return Err(n); }
+fn told(n: i64) -> Result<i64, i64> { print("b ", half(n)?); return Ok(n); }
+fn main() -> i64 { return match told(3) { Ok(n) => n, Err(n) => n - 3, }; }
+
+=== return_in_an_argument | once print_order | can leave the function or the loop
+fn show(x: i64) -> i64 { print("a ", if x < 3 { return 5; } else { x }); return 1; }
+fn main() -> i64 { return show(1) + show(4) - 6; }
+
+=== break_in_an_argument | once print_order | can leave the function or the loop
+fn main() -> i64 { let mut i = 0; while i < 3 { i = i + 1; print("a ", { if i == 2 { break; } i }); } return 0; }
+
+=== continue_in_an_argument | once print_order | can leave the function or the loop
+fn main() -> i64 { for i in 0..3 { print("a ", { if i == 1 { continue; } i }); } return 0; }
+
+=== break_of_a_loop_in_the_argument | silent print_order
+fn main() -> i64 { let mut i = 0; print("a ", { while i < 9 { i = i + 1; if i == 5 { break; } } i }); return 0; }
+
+=== return_of_a_function_that_is_called | silent print_order
+fn cut(x: i64) -> i64 { if x > 9 { return 9; } return x; }
+fn main() -> i64 { print("a ", cut(12)); return 0; }
+
+=== question_mark_in_a_function_that_is_called | silent print_order
+fn half(n: i64) -> Result<i64, i64> { if n % 2 == 0 { return Ok(n / 2); } return Err(n); }
+fn more(n: i64) -> Result<i64, i64> { let h = half(n)?; return Ok(h + 1); }
+fn main() -> i64 { print("b ", match more(4) { Ok(n) => n, Err(n) => 0, }); return 0; }
 
 === quiet_call | silent print_order
 fn id(x: i64) -> i64 { let mut n = x; while n > 100 { n = n - 1; } return n; }
