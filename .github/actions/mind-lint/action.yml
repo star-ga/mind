@@ -16,7 +16,7 @@ runs:
       working-directory: ${{ github.workspace }}
       run: |
         set -euo pipefail
-        LINT=236; RUNS=117; KINDS=27; FILES=1800; OPEN=69; NOTES=50
+        LINT=236; RUNS=117; KINDS=28; FILES=1800; OPEN=69; NOTES=50
         M="$PWD/target/release/mindc"; STD="$PWD/std"; W="$RUNNER_TEMP/mind-lint"; F="$W/tools/lint_check/fixtures"
         fail() { echo "::error::mind-lint: $1"; exit 1; }
         [ "$(id -u)" != 0 ] || fail "root can read each file, so the runs on files with no right to read prove nothing"
@@ -25,8 +25,9 @@ runs:
         own=(tools/lint/*.mind tools/lint_check/cases/*.mind tools/lint_check/request/*.mind)
         "$M" fmt --check "${own[@]}" || fail "a source of the lint is not formatted"
         "$M" check --no-fmt tools/front tools/modules "${own[@]}" > "$W/check.log" 2>&1 || { grep error "$W/check.log"; fail "mindc check found an error"; }
-        build() { ( cd "$W/tools/$1" && "$M" build --backend "$2" --release --emit=binary --out="$W/$3.$2" ) > "$W/build.log" 2>&1 || { cat "$W/build.log"; fail "$1 does not build with --backend $2"; }; }
-        build lint native lint; build lint_check/request native request; build lint_check/cases native cases; build lint_check/cases mlir cases
+        build() { ( cd "$W/tools/$1" && "$M" build --backend "$2" --release --emit=binary --out="$W/$3.$2" "${@:4}" ) > "$W/build.log" 2>&1 || { cat "$W/build.log"; fail "$1 does not build with --backend $2"; }; }
+        # `--fix` of all files needs more than the 1 GiB of a default image: the lint gives no memory back. A bounded image maps more when its 768 MiB are full.
+        build lint native lint --native-profile bounded; build lint_check/request native request; build lint_check/cases native cases; build lint_check/cases mlir cases
         out() { # a name, a folder, a command: the texts go to files with this name, the status to $s
           local n=$1 d=$2; shift 2; s=0
           ( cd "$d"; ulimit -v 8000000; ulimit -c 0; ulimit -n 1024; exec timeout "${LIMIT:-120}" "$@" ) > "$W/$n.out" 2> "$W/$n.err" < /dev/null || s=$?
@@ -76,9 +77,9 @@ runs:
         stars() { printf "$P"'[[mindcraft.overrides]]\nincludes = ["%s"]\nrules."lint::shadowing" = "off"\n' "$(printf '**a*a%.0s' {1..60})x" > Mind.toml; mkdir -p "${deep%/*}"; cp a.mind "$deep"; }
         quote() { { printf "$P"'x = "'; head -c 1000000 /dev/zero | tr '\0' a; } > Mind.toml; }
         project() { mkdir src; printf "$P" > Mind.toml; printf 'import util;\nfn f() -> i64 {\n    g()\n}\n' > src/main.mind; printf 'pub fn g() -> i64 {\n    1\n}\n' > src/util.mind; }
-        # What an import gives: `pub import` of a module or of one function, a word of an `export` list, a standard module without a source. Three imports give nothing: plain, std_vec, and the one in plain.
-        gives() { project; printf 'pub import util;\n' > src/face.mind; printf 'pub import util.g;\n' > src/item.mind; printf 'export { g }\nimport util;\n' > src/list.mind; printf 'import util;\n' > src/plain.mind
-          local i; for i in face item list plain std.math std.vec; do printf 'import %s;\nfn f() -> i64 {\n    let r = sqrt(2.0);\n    g()\n}\n' "$i" > "src/u_${i/./_}.mind"; done; }; given=({face,item,list,main,plain,u_face,u_item,u_list,u_plain,u_std_math,u_std_vec,util}.mind)
+        # What an import gives: `pub import` of a module or of one function, a word of an `export` list, a standard module without a source. `none` lists a word that nobody declares, and `plain` gives nothing on.
+        gives() { project; printf 'pub import util;\n' > src/face.mind; printf 'pub import util.g;\n' > src/item.mind; printf 'export { g }\nimport util;\n' > src/list.mind; printf 'export { sqrt }\nimport util;\n' > src/none.mind; printf 'import util;\n' > src/plain.mind
+          local i; for i in face item list none plain std.math std.vec; do printf 'import %s;\nfn f() -> i64 {\n    let r = sqrt(2.0);\n    g()\n}\n' "$i" > "src/u_${i/./_}.mind"; done; }; given=({face,item,list,main,none,plain,u_face,u_item,u_list,u_none,u_plain,u_std_math,u_std_vec,util}.mind)
         linked() { project; ln -sfn t/src ../link; }; latin() { project; printf '// \xff\n' > src/old.mind; }
         open_group() { printf "$P"'[mindcraft.rules]\n"lint::trailing_whitespace" = "error"\n' > Mind.toml; chmod 666 Mind.toml; }
         unnamed() { printf "$T" > $'one\nline\\012.mind'; ln -s $'one\nline\\012.mind' l.mind; }; nostd() { printf 'import std.vec;\n' > v.mind; }
@@ -103,7 +104,10 @@ runs:
         umask 077; kind links 0 --fix two.mind a.mind far/.mind-publish.0.tmp; umask 022; kind links 1 one.mind none.mind
         LIMIT=600 kind many 1 --fix "${all[@]}"; kind many 0 "${back[@]}"; kind big 0 big.mind
         limit stars 0 "$deep"; limit quote 0 a.mind; limit fifo 3 a.mind; limit fifo 3 --fix a.mind; kind open_group 0 a.mind; kind linked 0 ../link/main.mind; kind latin 1 src/main.mind
-        kind gives 0 src/u_face.mind; kind gives 0 "${given[@]/#/src/}"; [ "$(grep -c 'unused import' "$W/lint.out")" = 3 ] || { cat "$W/lint.out"; fail "not the three imports that give nothing"; }
+        unused() { [ "$(sed -n 's/^\(src.\)\?\([a-z_]*\).mind:.*unused import .*/\2/p' "$W/lint.out" | tr '\n' ' ')" = "$1 " ] || { cat "$W/lint.out"; fail "want the unused imports of $1"; }; }
+        kind gives 0 src/u_face.mind; kind gives 0 "${given[@]/#/src/}"; unused "none plain u_plain u_std_vec"
+        # With a file above them no module has the whole name of an import: each one counts whose name ends with it.
+        kind gives 0 a.mind "${given[@]/#/src/}"; unused "list none plain u_none u_plain u_std_vec"
         limit unnamed 1 --fix l.mind; STD="$W/no" limit nostd 3 v.mind; STD="$W/no" limit nostd 3 --fix v.mind # a name that the memory map of the system does not give back
         fill below; lint "$W/t/$low" a.mind; [ "$s" = 3 ] || fail "no project was found 1400 folders above, and the status is $s"; kinds=$((kinds + 1))
         # Links that lead out of a dependency: the count of calls grows with its files plus its links, not with their product.
