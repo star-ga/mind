@@ -120,7 +120,7 @@ if [ -n "$hits" ]; then
 fi
 # A public text can name a component of STARGA, never a file inside a component whose source is
 # not public: a reader can not open it. Same corpus as above.
-COMPONENTS='\b(mind-(runtime|law|agents|flow|intent|codegraph|inference)|rfn-mind|MindLLM)'
+COMPONENTS='\b(mind-(runtime|law|agents|flow|intent|codegraph|inference)|[a-z]{3}-mind|Mind[A-Z]{2,})'
 layout=$(git grep -nE -e "$COMPONENTS/src/" \
   -e "$COMPONENTS\`?('s)?[/: ]+[(\`]*[A-Za-z0-9_/.-]*[a-z0-9_]\.(mind|rs|py|md|toml|tsv|sh|h|c)\b" -- "${PATHSPEC[@]}")
 rc=$?

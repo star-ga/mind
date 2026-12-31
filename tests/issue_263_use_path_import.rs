@@ -16,7 +16,7 @@
 //!
 //! Before the fix `use` accepted only the shipped dotted form (`use a.b.c`); the
 //! Rust-style `::` path form (`use std::fixed_point::Q16_16;`, in
-//! rfn-mind) parse-errored at the first `::`. The parser now accepts a
+//! a program) parse-errored at the first `::`. The parser now accepts a
 //! `::` (or `.`) separator per segment and binds the final segment as the
 //! imported name, exactly as the dotted form does — a compile-time-only surface
 //! with no runtime effect.
