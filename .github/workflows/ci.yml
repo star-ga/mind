@@ -265,7 +265,7 @@ jobs:
     # GitHub's default cap is 6 HOURS, so a runner that stalls in `cargo test` needs a cap. SLOW-RUNNER RULE for the caps
     # of this file: at least 3.5x the slowest green job of the last 20 runs. On 2026-11-18 a hosted runner (macOS row) was
     # 2.6x slow over the job, 2.75x in the gated test step, and the old 30 min cap cancelled it with no failed test;
-    timeout-minutes: 95  # 2.8 x 1.25 margin = 3.5. Here: 3.5 x 25.98 min.
+    timeout-minutes: 170  # macos-26-intel, part 2: over 64 min and not at its end; the other rows: 3.5 x 25.98 min.
 
     env:
       CARGO_BUILD_JOBS: ${{ matrix.os == 'windows-2025' && '2' || '4' }}
