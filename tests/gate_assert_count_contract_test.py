@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -465,23 +466,55 @@ def case_a_gate_read_as_static_runs_no_compiler() -> None:
 
 
 def case_a_static_call_runs_no_compiler() -> None:
-    """Each call that the sweep exempts by name passes and starts no compiler, and the
-    sweep still runs a call of the same gate that does start one (the control)."""
+    """Each call that the sweep exempts by name is a call of a workflow and starts no compiler, and the gate has another
+    call that is red with no compiler. A call that judges what the committed seed makes takes minutes: here its seed is
+    one that ends with status 7, and the call has to be red by that status. That it passes with no compiler shows in its
+    own CI step, where the runner takes the compiler away (the case below)."""
     sys.path.insert(0, str(REPO / "scripts"))
     import run_gate
 
-    def runs(gate: str, args: list[str], td: Path) -> tuple[bool, bool]:
+    def runs(gate: str, args: list[str], td: Path, root: Path | None = None):
         env, log = _tripwire_env(td, run_gate)
-        return run_gate.run_one(gate, args, env=env, echo=False).ok, log.exists()
+        return run_gate.run_one(gate, args, env=env, echo=False, root=root), log.exists()
 
     check("the sweep exempts at least one static call", bool(run_gate.STATIC_ARGVS), True)
+    scratch = run_gate._scratch_tree()[0]
+    seed = scratch / "examples/mindc_mind/testdata/selfhost_loop/stage1.elf"
+    image = bytearray(seed.read_bytes())
+    entry, table = (int.from_bytes(image[at:at + 8], "little") for at in (24, 32))
+    offset, address = (int.from_bytes(image[table + at:table + at + 8], "little") for at in (8, 16))
+    image[entry - address + offset:entry - address + offset + 12] = bytes.fromhex("bf07000000b83c0000000f05")  # exit(7)
+    seed.write_bytes(image)
     with tempfile.TemporaryDirectory() as td:
-        for i, (gate, args) in enumerate(sorted(run_gate.STATIC_ARGVS)):
-            check(f"static call passes and starts no compiler: {gate} {args}",
-                  runs(gate, list(args), Path(td) / f"s{i}"), (True, False))
-            rest = [a for a in run_gate._ci_argvs(gate) if (gate, tuple(a)) not in run_gate.STATIC_ARGVS]
-            check(f"control: the sweep runs a call that starts one: {gate}",
-                  bool(rest) and runs(gate, rest[0], Path(td) / f"c{i}")[1], True)
+        for i, ((gate, args), why) in enumerate(sorted(run_gate.STATIC_ARGVS.items())):
+            call, wired = f"{Path(gate).name} {' '.join(args)}", run_gate._ci_argvs(gate)
+            rest = [a for a in wired if (gate, tuple(a)) not in run_gate.STATIC_ARGVS]
+            check(f"static call is one of a workflow: {call}", list(args) in wired, True)
+            green = [a for a in rest if run_gate.run_one(gate, a, env=run_gate._absent_toolchain_env(), echo=False).ok]
+            check(f"control: the other calls of its gate are red with no compiler: {call}", (bool(rest), green), (True, []))
+            if why.startswith(run_gate.FROM_SEED):
+                r, started = runs(gate, list(args), Path(td) / f"s{i}", scratch)
+                said = re.findall(r"seed (?:made no compiler|failed to build stage1): (?:rc=)?(-?\d+)", r.output)
+                check(f"static call is red by a planted seed and starts no compiler: {call}", (r.ok, said, started), (False, ["7"], False))
+                continue
+            r, started = runs(gate, list(args), Path(td) / f"s{i}")
+            check(f"static call passes and starts no compiler: {call}", (r.ok, started), (True, False))
+            check(f"control: the sweep runs a call that starts one: {call}", bool(rest) and runs(gate, rest[0], Path(td) / f"c{i}")[1], True)
+    shutil.rmtree(scratch)
+
+
+def case_the_runner_takes_the_compiler_from_a_static_call() -> None:
+    """A gate that starts the compiler of its handle passes, and is red as soon as the list holds its call: no such call is green in its CI step."""
+    with tempfile.TemporaryDirectory() as td:
+        gate, wire = Path(td) / "gate.py", Path(td) / "wire"
+        gate.write_text(_PLANTED_COMPILER_GATE, encoding="utf-8")
+        wire.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        wire.chmod(0o755)
+        for listed in ({}, {(str(gate), ()): "planted"}):
+            code = (f"import os, sys; sys.path.insert(0, {str(REPO / 'scripts')!r}); import run_gate; os.environ[run_gate.ENV_POINTED_HANDLES[1]] = {str(wire)!r}\n"
+                    f"run_gate.STATIC_ARGVS.update({listed!r})\nsys.exit(run_gate.main([{str(gate)!r}]))")
+            r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+            check(f"a gate that starts a compiler is green, the list holds {len(listed)} call of it", r.returncode == 0, not listed)
 
 
 # ── the lint that keeps the shapes out of gate sources ─────────────────────

@@ -475,9 +475,7 @@ def _unset_toolchain_env() -> tuple[dict[str, str], str]:
         cand = pathlib.Path(entry) / "mindc"
         (dropped if os.access(cand, os.X_OK) else kept).append(entry)
     env["PATH"] = os.pathsep.join(kept)
-    note = (f"PATH scrubbed of {len(dropped)} entry/entries holding a `mindc`: "
-            f"{', '.join(dropped) or '(none)'}")
-    return env, note
+    return env, f"PATH scrubbed of {len(dropped)} entry/entries holding a `mindc`: {', '.join(dropped) or '(none)'}"
 
 
 def _scratch_tree() -> tuple[pathlib.Path | None, str]:
@@ -540,9 +538,8 @@ def _unset_handle_leg(gates: list[str], jobs: int, timeout: int) -> int:
 
     env, path_note = _unset_toolchain_env()
     if shutil.which("mindc", path=env["PATH"]) is not None:
-        print("run_gate: FAIL — a `mindc` is STILL reachable after scrubbing PATH "
-              f"({shutil.which('mindc', path=env['PATH'])}). The unset-handle leg "
-              "cannot create its negative case; refusing to report it as passed.")
+        print(f"run_gate: FAIL — a `mindc` is STILL reachable after scrubbing PATH ({shutil.which('mindc', path=env['PATH'])}). "
+              "The unset-handle leg cannot create its negative case; refusing to report it as passed.")
         return 1
 
     scratch: pathlib.Path | None = None
@@ -552,16 +549,13 @@ def _unset_handle_leg(gates: list[str], jobs: int, timeout: int) -> int:
     else:
         scratch, why = _scratch_tree()
         if scratch is None:
-            print("run_gate: FAIL — this tree HAS target/release/mindc and the "
-                  f"runner cannot remove it, so the unset-handle leg needs a "
-                  f"scratch copy, which could not be made: {why}. Refusing to "
-                  "report the leg as passed.")
+            print("run_gate: FAIL — this tree HAS target/release/mindc and the runner cannot remove it, so the unset-handle leg "
+                  f"needs a scratch copy, which could not be made: {why}. Refusing to report the leg as passed.")
             return 1
         root = scratch
         where = f"{scratch} (scratch copy of the working tree, no build artifacts)"
         if (root / "target" / "release" / "mindc").exists():
-            print("run_gate: FAIL — the scratch copy contains a mindc binary; "
-                  "the negative case was not created. Refusing to pass.")
+            print("run_gate: FAIL — the scratch copy contains a mindc binary; the negative case was not created. Refusing to pass.")
             shutil.rmtree(scratch, ignore_errors=True)
             return 1
 
@@ -569,8 +563,7 @@ def _unset_handle_leg(gates: list[str], jobs: int, timeout: int) -> int:
     print(f"run_gate: {path_note}")
     try:
         with cf.ThreadPoolExecutor(max_workers=jobs) as ex:
-            results = list(ex.map(
-                lambda g: _run_wired(g, timeout, env, root), gates))
+            results = list(ex.map(lambda g: _run_wired(g, timeout, env, root), gates))
     finally:
         if scratch is not None:
             shutil.rmtree(scratch, ignore_errors=True)
@@ -578,8 +571,7 @@ def _unset_handle_leg(gates: list[str], jobs: int, timeout: int) -> int:
     if _leg_is_red("unset-handle", results, "NO compiler reachable and every handle UNSET",
                    "it resolved some other tree's binary, not the one under test", "with no compiler reachable"):
         return 1
-    print("PASS  every gate failed closed with the handles unset and no `mindc` "
-          "on PATH.")
+    print("PASS  every gate failed closed with the handles unset and no `mindc` on PATH.")
     return 0
 
 
@@ -619,9 +611,14 @@ def reap_keystone_group(proc: subprocess.Popen) -> None:
 _RUNNER_VALUED = {"--min-asserted", "--timeout", "--jobs"}
 _RUNNER_BARE = {"--sweep-all", "--vacuity-sweep", "--list"}
 _CI_ARGVS: dict[str, list[list[str]]] | None = None
-# Static calls of gates whose other calls build: the sweep names them and runs the other calls, or these when no other is
-# left. tests/gate_assert_count_contract_test.py proves on a tripwire that each one starts no compiler.
-STATIC_ARGVS = {("examples/mindc_mind/native_canary_gate.py", ("--release",))}
+# Calls that need no compiler, of gates whose other calls need one: the sweep names each with its reason and runs the other calls, or
+# these when no other is left. main() takes the compiler away from them, so a false reason is red in the CI step of the call itself.
+# tests/gate_assert_count_contract_test.py plants a fault in the seed for each call whose reason begins with FROM_SEED.
+FROM_SEED = "the committed seed makes each compiler that it judges, from the source of this tree"
+_SCOPE = "examples/mindc_mind/self_host_native_shadow_scope_smoke.py"
+STATIC_ARGVS = {("examples/mindc_mind/native_canary_gate.py", ("--release",)): "it reads the approval state of each reference in a table",
+                **{(_SCOPE, ("--shard", f"{k}/3")): FROM_SEED for k in (1, 2, 3)},
+                (_SCOPE, ("--notes",)): FROM_SEED + "; its reference is a cargo test, no handle"}
 
 
 def _gate_tail(tokens: list[str]) -> list[str]:
@@ -717,8 +714,8 @@ def sweep(expect_all_fail: bool, jobs: int, timeout: int) -> int:
         gates = [g for g in gates if g not in own]
         print(f"run_gate: {len(own)} corpus gate(s) supply their own toolchain handles and are structurally immune to the env-pointed leg: "
               f"{', '.join(pathlib.Path(g).name for g in sorted(own)) or '(none)'}")
-        print("run_gate: static calls of these gates, exempt by name: "
-              + "; ".join(sorted(f"{pathlib.Path(g).name} {' '.join(a)}" for g, a in STATIC_ARGVS)))
+        for (g, a), why in sorted(STATIC_ARGVS.items()):
+            print(f"run_gate: static call, exempt by name: {pathlib.Path(g).name} {' '.join(a)}: {why}")
         if not gates:
             print("run_gate: FAIL — no compiler-dependent gate found in the corpus; "
                   "the handle detection is wrong, not the corpus. Refusing to pass vacuously.")
@@ -786,8 +783,11 @@ def main(argv: list[str]) -> int:
         ap.print_usage(sys.stderr)
         return 2
 
-    limit, t0 = ns.timeout or DEFAULT_TIMEOUT, time.monotonic()
-    r = run_one(ns.gate, ns.args, min_asserted=ns.min_asserted, timeout=limit)
+    limit, t0, env = ns.timeout or DEFAULT_TIMEOUT, time.monotonic(), None
+    if static := STATIC_ARGVS.get((ns.gate, tuple(ns.args))):
+        print(f"run_gate: this call gets no compiler: {static}", flush=True)
+        env = {**_absent_toolchain_env(), "PATH": _unset_toolchain_env()[0]["PATH"]}
+    r = run_one(ns.gate, ns.args, min_asserted=ns.min_asserted, timeout=limit, env=env)
     print(f"run_gate: TIME {ns.gate} secs={time.monotonic() - t0:.0f} limit={limit}")
     if r.ok:
         print(f"run_gate: PASS {ns.gate} asserted={r.asserted}")
