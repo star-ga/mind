@@ -287,3 +287,19 @@ fn main() -> i64 { if 1 > 0 { fn g(x: i64) -> i64 { return x; } fn g(x: i64) -> 
 
 === b9_two_blocks | prints 1 2
 fn main() -> i64 { if 1 > 0 { fn g(x: i64) -> i64 { return x; } print(g(1)); } if 1 > 0 { fn g(x: i64) -> i64 { return x + 1; } print(g(1)); } return 0; }
+
+=== an_i64_is_no_list | refused E2032 | is not a proven compatible Vec-layout handle
+fn a() -> array<i64> { fn h() -> i64 { return 11; } return h(); }
+fn main() -> i64 { let v = a(); print(v[0]); return 0; }
+
+=== an_i64_is_no_list_of_floats | refused E2032 | is not a proven compatible Vec-layout handle
+fn a() -> array<f64> { fn h() -> i64 { return 0; } return h(); }
+fn main() -> i64 { let v = a(); print(v.length); return 0; }
+
+=== a_list_is_a_list | prints 12
+fn a() -> array<i64> { fn h() -> array<i64> { return [11, 12]; } return h(); }
+fn main() -> i64 { let v = a(); print(v[1]); return 0; }
+
+=== a_list_through_a_name | prints 12
+fn a() -> array<i64> { fn h() -> array<i64> { return [11, 12]; } let v = h(); return v; }
+fn main() -> i64 { let v = a(); print(v[1]); return 0; }
