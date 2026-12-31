@@ -80,6 +80,7 @@ pub(crate) use decls::{LowRead, Numbers};
 #[cfg(feature = "cross-module-imports")]
 pub(crate) use decls::{numbers_of, variant_type};
 pub(super) use evaluator::install_fns;
+pub(crate) use keyed::unwritten;
 pub(super) use lowering::{elaborate_instance, table as lowering_table};
 pub(crate) use mixed::unheld::{Form, Unheld, What};
 #[cfg_attr(not(feature = "std-surface"), allow(unused_imports))]

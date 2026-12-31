@@ -10,6 +10,7 @@
 
 mod methods;
 pub(super) use methods::TO_FLOAT;
+pub(crate) use methods::unwritten;
 
 use super::Typer;
 use super::ty::{Int, Ty, above_i64, generic, int_of};

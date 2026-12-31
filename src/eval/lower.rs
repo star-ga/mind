@@ -3346,7 +3346,7 @@ fn let_rhs_collection_track(
     // resolves. Only fires when the receiver is statically known to be a string.
     if let ast::Node::MethodCall {
         receiver, method, ..
-    } = value
+    } = super::int_types::unwritten(value)
     {
         if field_access::receiver_is_string(receiver, ir, struct_env, receiver_types) {
             let word = field_access::word_at(receiver, ir, struct_env, receiver_types);
@@ -3370,7 +3370,7 @@ fn let_rhs_collection_track(
             // Resolve the receiver map's declared `map<K, V>` type: a struct map
             // FIELD (`n.edges.get`) or a module-level const map
             // (`BACKEND_AVAILABILITY.get`).
-            let map_ty: Option<TypeAnn> = match receiver.as_ref() {
+            let map_ty: Option<TypeAnn> = match super::int_types::unwritten(receiver) {
                 ast::Node::FieldAccess {
                     receiver: obj,
                     field,

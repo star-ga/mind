@@ -25,6 +25,22 @@ pub(in crate::eval::int_types) enum Word {
     Collection(TypeAnn),
 }
 
+/// `node` without the type that this pass writes around it: the one of the map in `h.m.get(k)`, or
+/// the one of a list or a map that this call gives. A type that the source writes around another
+/// value stays; one around a name or a field says the type of a value that has it already.
+pub(crate) fn unwritten(node: &Node) -> &Node {
+    let Node::As { expr, .. } = node else {
+        return node;
+    };
+    match &**expr {
+        Node::FieldAccess { .. } | Node::Lit(Literal::Ident(_), _) => expr,
+        Node::MethodCall {
+            receiver, method, ..
+        } if method == "get" && matches!(**receiver, Node::As { .. }) => expr,
+        _ => node,
+    }
+}
+
 fn call(node: &mut Node, callee: &str) {
     let span = node.span();
     let inner = std::mem::replace(node, Node::Lit(Literal::Int(0), span));
