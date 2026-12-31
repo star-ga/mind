@@ -386,3 +386,27 @@ fn low() -> i64 { return 0 - 5; }
 fn small() -> u8 { return 200; }
 fn signed() -> i8 { return 0 - 5; }
 fn main() -> i64 { let a: u8 = max(far(), 2); print(a); return 0; }
+
+=== abs_of_an_i8_in_an_i8 | refused E2001 | of type `i8` cannot hold this value of type `i64`
+fn least() -> i8 { return -128; }
+fn main() -> i64 { let x = least(); let a: i8 = abs(x); print(a); return 0; }
+
+=== gcd_of_an_i8_in_an_i8 | refused E2001 | of type `i8` cannot hold this value of type `i64`
+fn least() -> i8 { return -128; }
+fn main() -> i64 { let x = least(); let a: i8 = gcd(x, 0); print(a); return 0; }
+
+=== gcd_of_a_written_number_in_an_i8 | refused E2001 | of type `i8` cannot hold this value of type `i64`
+fn least() -> i8 { return -128; }
+fn main() -> i64 { let x = least(); let a: i8 = gcd(0 as u8, -128); print(a); return 0; }
+
+=== abs_and_gcd_of_an_i8_in_an_i16 | prints 128 128 128
+fn least() -> i8 { return -128; }
+fn main() -> i64 { let x = least(); let a: i16 = abs(x); let b: i16 = gcd(x, 0); let c: i64 = abs(x); print(a); print(b); print(c); return 0; }
+
+=== abs_of_an_i8_through_a_name | warned narrowing | of type `i8`
+fn least() -> i8 { return -128; }
+fn main() -> i64 { let x = least(); let z = abs(x); let a: i8 = z; print(a); return 0; }
+
+=== min_of_an_i8_in_an_i8 | prints -128 -128
+fn least() -> i8 { return -128; }
+fn main() -> i64 { let x = least(); let a: i8 = min(x, 5); let b: i8 = clamp(x, -128, 5); print(a); print(b); return 0; }

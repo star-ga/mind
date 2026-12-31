@@ -17,7 +17,8 @@ use crate::type_checker::resolve::float_args::number_fn;
 impl Stores<'_> {
     /// The type of the call `callee(args)`, whose arguments have the types `types`: `None` for
     /// another function, for floats, and where the place `want` holds the result: that of written
-    /// numbers, or each argument, for only a power is larger than all of them.
+    /// numbers, or each argument. A power is larger than its arguments, and so are `abs` and `gcd` of
+    /// the smallest number of a signed type: 128 for an `i8`.
     pub(super) fn number_result(
         &self,
         callee: &str,
@@ -39,25 +40,35 @@ impl Stores<'_> {
             Some(numbers) => written(function, &numbers)
                 .is_some_and(|value| place.is_none_or(|place| in_range(value, place))),
             None => {
+                // The smallest number of a signed type has no positive twin in it.
+                let turns = matches!(function, "abs" | "gcd");
                 let mut both = args.iter().zip(types);
-                function != "pow" && both.all(|(arg, ty)| self.held_by(place, arg, ty))
+                function != "pow" && both.all(|(arg, ty)| self.held_by(place, turns, arg, ty))
             }
         };
         (!held).then_some(Ty::Is(TypeAnn::ScalarI64))
     }
 
-    /// Does `place` hold the argument `arg` of the type `ty`? Without a place: is it of less than 64
-    /// bits, or a number that the source writes?
-    fn held_by(&self, place: Option<&TypeAnn>, arg: &Node, ty: &Ty) -> bool {
+    /// Does `place` hold the argument `arg` of the type `ty`, and without its sign too where the
+    /// function `turns` it? Without a place: is it of less than 64 bits, or a number that the source
+    /// writes?
+    fn held_by(&self, place: Option<&TypeAnn>, turns: bool, arg: &Node, ty: &Ty) -> bool {
         match (place, ty) {
-            (Some(place), Ty::Is(ty) | Ty::Free(ty)) => integer(place)
-                .zip(integer(ty))
-                .is_some_and(|(place, ty)| place.holds(ty)),
+            (Some(place), Ty::Is(ty) | Ty::Free(ty)) => {
+                integer(place).zip(integer(ty)).is_some_and(|(place, ty)| {
+                    place.holds(ty) && !(turns && ty.signed && place.bits == ty.bits)
+                })
+            }
             (Some(place), _) => match self.bare_number(arg) {
-                Some(number) => in_range(number, place),
-                None => self.constant_fits(arg, place),
+                Some(number) => {
+                    let turned = number.checked_abs().filter(|_| turns).unwrap_or(number);
+                    in_range(number, place) && in_range(turned, place)
+                }
+                None => !turns && self.constant_fits(arg, place),
             },
-            (None, Ty::Is(ty) | Ty::Free(ty)) => integer(ty).is_some_and(|int| int.bits < 64),
+            (None, Ty::Is(ty) | Ty::Free(ty)) => {
+                integer(ty).is_some_and(|int| int.bits < 64 && !(turns && int.signed))
+            }
             (None, _) => true,
         }
     }
