@@ -89,6 +89,7 @@ Programs that build with 0.10.8 and give another value or another answer. Each l
 - **A `.git` of another account, or in a folder that others can write, no longer stops a build.** It bounds no project, and the build names it in a note. A `Mind.toml` like that is still refused where it would govern.
 - **A build with `--backend mlir` of a project whose program gets a warning is kept too.** The next build gives the warning again and starts no compiler. 0.10.8 compiled such a program again each time. A native build with a warning is not kept, as the first part says.
 - **The smallest native programs are about 250 bytes larger than with 0.10.8.** `fn main() -> i64 { return 7; }` has 705 bytes; it had 453.
+- **The mic@3 file of a program says the types of its functions, so its bytes and its `trace_hash` are other ones than with 0.10.8** where a function has a parameter or a result of a type other than `i64`. `mindc verify` takes a file of 0.10.8 as before. A `trace_hash` that you kept from 0.10.8 has to be written again.
 
 **The standard library**
 
