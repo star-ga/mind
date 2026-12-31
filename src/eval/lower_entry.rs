@@ -24,6 +24,9 @@ pub(super) fn lower_module(module: &ast::Module, context: &mut LoweringContext) 
     let _link_names = crate::project::link_names::FileScope::install(module);
     #[cfg_attr(not(feature = "std-surface"), allow(unused_mut))]
     let mut ir = super::lower_to_ir_inner(module, context);
+    // Asked here, where each declaration has the name that the list writes: a pass can change it.
+    #[cfg(feature = "ffi-c-user")]
+    super::callable_exports::retain_c_abi_exports(&module.items, &mut ir);
     #[cfg(feature = "cross-module-imports")]
     super::imported_instances::declare(&mut ir);
     #[cfg(feature = "std-surface")]

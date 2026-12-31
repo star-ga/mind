@@ -16,11 +16,10 @@ pub(super) fn retain_c_abi_exports(items: &[ast::Node], ir: &mut IRModule) {
 
 /// Return source-exported declarations that are known not to be callable.
 ///
-/// The language export surface includes type declarations for cross-module
-/// type resolution, while the C ABI export surface is function-only. Keep the
-/// distinction at AST→IR lowering so `IRModule::exports` contains no wrappers
-/// for aliases/structs/constants; unknown names remain in the set and are
-/// rejected by the C-export emitter instead of disappearing silently.
+/// The language export surface includes types and constants for the files that
+/// import them, while the C ABI export surface is function-only. `items` are those
+/// of the source. A name that nobody declares remains in the set, and the C-export
+/// emitter rejects it.
 fn source_non_callable_exports(items: &[ast::Node]) -> std::collections::BTreeSet<String> {
     let mut explicit = std::collections::BTreeSet::new();
     let mut callable = std::collections::BTreeSet::new();
