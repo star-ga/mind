@@ -1196,7 +1196,7 @@ jobs:
         # of the self-build ends with the refusal that names it, and arena and stack have 10 percent
         # free; the seed (d) compiles and runs the scalar evaluator harness, and (e) refuses over-cap
         # allocation, stack overflow and malformed layouts fail-closed (incl. the fill_0..fill_4 arena-cap
-        # boundary). 32 verdicts; the bridge leg needs $MINDC_BIN: a missing binary is a red SKIP.
+        # boundary). 32 verdicts; the bridge leg needs $MINDC_BIN: without the binary the gate ends at its start.
         run: |
           MINDC_BIN=$MINDC_REL/mindc \
             python3 scripts/run_gate.py --min-asserted 32 examples/mindc_mind/self_host_bounded_profile_smoke.py
@@ -1343,7 +1343,7 @@ jobs:
         # compiler under the bounded allocator)
         # natively AND through the MLIR backend under the same cap; and the
         # compiler's own arena reclaim code run natively. 353 verdicts; the MLIR
-        # legs need $MINDC_BIN, so a missing binary is a red SKIP. Three whole
+        # legs need $MINDC_BIN: without the binary the gate ends at its start. Three whole
         # self-compiles plus 12 MLIR builds overrun run_gate's 900 s default on
         # a loaded runner, hence the explicit 2400 s budget. --base-compiler optin_dead mints the compiler with bit 5 clear: its images are the base of the no-line rows.
         run: |

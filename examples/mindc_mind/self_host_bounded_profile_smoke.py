@@ -28,7 +28,7 @@ Checks, in order (each prints PASS/FAIL; any FAIL exits 1):
                arena-end boundary grows into the overflow region and returns 7;
                unbounded recursion -> stack guard SIGSEGV; malformed layout request -> exit 64+reason + diagnostic;
                the DEFAULT seed under the cap does not run (the original blocker)
-  7. bridge    (when MINDC_BIN is set) `mindc build --backend native
+  7. bridge    (not in a --bless run without MINDC_BIN) `mindc build --backend native
                --native-profile bounded` under AS=2 GiB builds a runnable artifact
 
 Wall time, peak child RSS and the oom_kill delta of our own cgroup are printed.
@@ -595,10 +595,10 @@ def stack_rows(argv: list[str]) -> int:
 
 
 def main(argv: list[str]) -> int:
-    if os.environ.get("MINDC_BIN"):
-        resolve_mindc()  # a handle that names no file ends the gate here, not behind minutes of native rows
     if "--stack-rows" in argv:
         return stack_rows(argv)
+    # Without a compiler the gate ends here, not behind minutes of native rows. A reseed (--bless) may run with no handle.
+    mindc = "" if "--bless" in argv and not os.environ.get("MINDC_BIN") else resolve_mindc()
     combined, stdin_v1, user_lo = build_seed()
     stdin_v2 = v2_header() + stdin_v1
     oom0 = oom_kills()
@@ -694,7 +694,6 @@ def main(argv: list[str]) -> int:
                f"default seed exit={rc} stderr={err[:60]!r} (does not run under the cap: the original blocker)")
 
         # 7. bridge
-        mindc = os.environ.get("MINDC_BIN")
         if mindc:
             src = td / "main.mind"
             src.write_bytes(CANDIDATES["keep"][0].encode() + b"\n" + CONSUMER_HARNESS.encode())
