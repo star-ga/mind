@@ -75,7 +75,27 @@ That is enough to save a repeated run. It is weaker than the record of the hosti
 A newer push to a pull request cancels the older run of the same pull request. A run on `main` or a manual run
 is never cancelled by another one.
 
-## 3. Switched-off text, kept from `ci.yml`
+## 3. Two rules of `arch_mind` for release 0.10.9
+
+The gate asks for each of its nine rules: is the change no worse than its base? For this release two of them ask
+something else. `.arch-mind/release_rules.tsv` has the numbers and the names, `scripts/arch_release_rules.py` the check.
+
+- **Depth.** An import chain has 7 modules at most. The longest one had 5 in 0.10.8 and has 7 now, because files of std
+  were cut into parts. The limit can go down and not up.
+- **Purity.** At least 80 percent of the modules are pure. It was 85.3 percent in 0.10.8 and is 80.4 percent now. As soon
+  as `Cargo.toml` has a version above 0.10.9, the floor is 85 percent, and "no worse than the base" is asked again.
+- **By name.** A module that is pure on the base stays pure, and a new module is pure, but for the rows of the list. Eleven
+  new modules use floats: `tests/float_modules_targets.rs` has the bits of their results. Three new modules call the
+  system: a row has their calls, and another call is red. `std/toml.mind` was pure, and one function of it gives an
+  `f64` now: its row has the signature, there is one such row at most, and it ends with 0.10.9.
+
+These are weaker rules for one release. The other seven are as before. `scripts/arch_gate.sh --self-test` plants 14 cases
+for them, and each is red for its own reason.
+
+`tests/float_modules_targets.rs` runs in `build_test` on Linux x86-64, macOS x86-64, macOS ARM64 and Windows x86-64. The full
+run on GitHub is its first run on macOS and on Windows. A red row names the call, the target and both bit patterns.
+
+## 4. Switched-off text, kept from `ci.yml`
 
 The fixed-arity extern step. Its script form is not tracked; the contract runs as
 `dynamic_elf_is_deterministic_across_directories` in `tests/native_lane_extern_fixed.rs`:
