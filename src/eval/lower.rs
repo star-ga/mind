@@ -1914,8 +1914,6 @@ pub(super) fn lower_to_ir_inner(module: &ast::Module, context: &mut LoweringCont
         });
     }
 
-    #[cfg(feature = "ffi-c-user")]
-    callable_exports::retain_c_abi_exports(&module.items, &mut ir);
     #[cfg(feature = "std-surface")]
     imported_extern_decls::declare_called(&mut ir);
 
