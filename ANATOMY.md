@@ -3811,7 +3811,6 @@
 - `lane_source_array_element.mind` (~32 tok, tiny) — lane.source.array_element: a non-literal array element.
 - `lane_source_array_literal.mind` (~33 tok, tiny) — lane.source.array_literal: an array literal argument.
 - `lane_source_array_value.mind` (~27 tok, tiny) — lane.source.array_value: an array returned as a value.
-- `lane_source_assert.mind` (~27 tok, tiny) — lane.source.assert: an assert statement.
 - `lane_source_binding_type.mind` (~29 tok, tiny) — lane.source.binding_type: a let bound to a unit value.
 - `lane_source_block.mind` (~67 tok, small) — lane.source.block: a block in expression position. The String literal keeps this file out of the
 - `lane_source_cast.mind` (~30 tok, tiny) — lane.source.cast: a cast the lane does not lower (f64 to i32).
@@ -3821,7 +3820,6 @@
 - `lane_source_duplicate_parameter.mind` (~37 tok, tiny) — lane.source.duplicate_parameter: two parameters with one name.
 - `lane_source_enum.mind` (~27 tok, tiny) — lane.source.enum: an enum declared in a function body.
 - `lane_source_extern_const.mind` (~30 tok, tiny) — lane.source.extern_const: an extern constant in a function body.
-- `lane_source_float_neg_lowering.mind` (~32 tok, tiny) — lane.source.float_neg_lowering: runtime negation of an f64 value.
 - `lane_source_for_each.mind` (~36 tok, tiny) — lane.source.for_each: iteration over an array.
 - `lane_source_function_contract.mind` (~32 tok, tiny) — lane.source.function_contract: a generic function.
 - `lane_source_index.mind` (~24 tok, tiny) — lane.source.index: an index into a scalar.
