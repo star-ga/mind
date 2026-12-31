@@ -100,6 +100,27 @@ pub fn refused_by_name(rel: &str) -> bool {
     out.status.code() == Some(1) && errors.peek().is_some() && errors.all(listed)
 }
 
+/// Is `code` the code of an error, `E6009`?
+#[allow(dead_code)]
+pub fn is_code(code: &str) -> bool {
+    let digits = code.strip_prefix('E');
+    digits.is_some_and(|d| d.len() == 4 && d.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// The code of a refusal. `err:<exit status>` where an error has no code or two have not the same.
+#[allow(dead_code)]
+pub fn code(out: &std::process::Output) -> String {
+    let said = String::from_utf8_lossy(&out.stderr);
+    let mut codes = (said.lines().filter(|l| l.starts_with("error"))).map(|l| {
+        let code = l.split_once("][").and_then(|(_, rest)| rest.get(..5));
+        code.filter(|code| is_code(code))
+    });
+    match codes.next().flatten() {
+        Some(first) if codes.all(|code| code == Some(first)) => first.to_string(),
+        _ => format!("err:{}", out.status.code().unwrap_or(-1)),
+    }
+}
+
 /// `mindc check --no-fmt`: the exit status and the combined output.
 #[allow(dead_code)]
 pub fn check(target: &str, stem: &str, src: &str) -> (i32, String) {

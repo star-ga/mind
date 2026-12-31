@@ -279,6 +279,21 @@ fn a_record_of_another_name_is_another_type() {
     );
 }
 
+/// An element of a list that a map gives is refused with the way out, and the way out is built.
+#[test]
+fn an_element_of_a_list_of_a_map_wants_a_name_for_the_list() {
+    let of = |read: &str| {
+        program(&format!(
+            "let mut m: map<i64, array<A>> = {{}};\n m.insert(1, [A {{ x: 1 }}]);\n {read}\n return a.x;"
+        ))
+    };
+    let direct = of("let a: A = m.get(1)[0];");
+    let way = "element of a list that a map gives (give the list a name with its type first)";
+    assert_refused("map_types_list_direct", &direct, &[], &["E6009", way]);
+    let named = of("let v: array<A> = m.get(1);\n let a: A = v[0];");
+    assert_build("map_types_list_named", &named, &[], 1);
+}
+
 #[test]
 fn a_record_or_a_list_is_a_key_by_its_address() {
     refused(

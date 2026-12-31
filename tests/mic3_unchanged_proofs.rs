@@ -70,7 +70,7 @@ mod gated {
     use std::collections::HashMap;
     use std::process::Command;
 
-    fn tempfile_path(name: &str) -> String {
+    pub fn tempfile_path(name: &str) -> String {
         scratch_dir("mic3_unchanged_proofs")
             .join(format!("mindc_test_{name}"))
             .to_string_lossy()
@@ -134,11 +134,11 @@ mod gated {
     }
 
     /// (mic@3 digest, MLIR digest) of a path.
-    type D = (String, String);
+    pub type D = (String, String);
 
     /// A row of `tests/fixtures/strlit_unchanged_rebless.tsv`: path, the digests that the compiler
     /// under test builds (pinned), class, the 0105 digests (None: the baseline digests are they).
-    type Row = (String, D, String, Option<D>);
+    pub type Row = (String, D, String, Option<D>);
 
     /// The module as the 0105 compiler names its record allocator (the walk of
     /// tests/alloc_checked_support/rows.rs).
@@ -178,7 +178,11 @@ mod gated {
                 assert!(seen.insert(c[0]), "{}: two class rows", c[0]);
                 assert!(!c[4].trim().is_empty(), "{}: the reason is empty", c[0]);
                 let old = (c[5] != "-" || c[6] != "-").then(|| {
-                    assert!(is_sha(c[5]) && is_sha(c[6]), "{}: 0105 digests", c[0]);
+                    let is_old = |d: &str| match c[3] {
+                        "unbuilt" => legs::is_code(d),
+                        _ => is_sha(d),
+                    };
+                    assert!(is_old(c[5]) && is_old(c[6]), "{}: 0105 digests", c[0]);
                     d(c[5], c[6])
                 });
                 (c[0].into(), d(c[1], c[2]), c[3].into(), old)
@@ -190,8 +194,9 @@ mod gated {
 
     /// The record-site flag and the digests of a path with the checked allocator named back and
     /// without the types of its signatures, which the 0105 compiler does not write (mic@3 by
-    /// structure; MLIR by text, the repeated allocator declaration line kept once).
-    fn back(bin: &std::path::Path, rel: &str, tmp: &str) -> (bool, D) {
+    /// structure; MLIR by text, the repeated allocator declaration line kept once). A refusal has
+    /// its code there.
+    pub fn back(bin: &std::path::Path, rel: &str, tmp: &str) -> (bool, D) {
         let run = |flag: &str| {
             let mut cmd = Command::new(bin);
             cmd.current_dir(repo_root()).arg(rel).arg(flag);
@@ -201,9 +206,8 @@ mod gated {
             cmd.output().expect("run mindc")
         };
         let (m, l) = (run("--emit-mic3"), run("--emit-mlir"));
-        let err = |o: &std::process::Output| format!("err:{}", o.status.code().unwrap_or(-1));
         let h = |b: &[u8]| format!("sha256:{}", sha_hex(b));
-        let (mut site, mut mic3, mut mlir) = (false, err(&m), err(&l));
+        let (mut site, mut mic3, mut mlir) = (false, legs::code(&m), legs::code(&l));
         if m.status.success() {
             let bytes = std::fs::read(tmp).expect("mic3 output");
             let mut module = parse_mic3(&bytes).expect("parse mic3");
@@ -266,7 +270,7 @@ mod gated {
 
     /// The problem of one class row, if any. `got`: the compiler under test (the row pins it);
     /// `want`: the baseline row (None for a new path); `back`: `got` with the callee named back.
-    fn judge(r: &Row, got: &D, want: Option<&D>, back: &(bool, D)) -> Option<String> {
+    pub fn judge(r: &Row, got: &D, want: Option<&D>, back: &(bool, D)) -> Option<String> {
         let ((site, b), err) = (back, got.0.starts_with("err:"));
         let lane = r.0.contains("_lane_refusals/") || forbidden(&r.0);
         let refusal = |w: &D| w.0 == "err:101" || lane || legs::refused_by_name(&r.0);
@@ -282,6 +286,8 @@ mod gated {
                 ("refused", Some(w), None) => w != got && err && refusal(w),
                 // A std module that reads a record of its import: it compiles in a program only.
                 ("refused", None, None) => err && got.1 == got.0 && r.0.starts_with("std/"),
+                // Release 0.10.8 refused the program with these codes, and they stand.
+                ("unbuilt", None, Some(d)) => err && got.1 == got.0 && b == d,
                 ("range", Some(w), None) => w != got && !err && checks_a_range(&r.0),
                 ("types", Some(w), None) => got.0 != w.0 && b == w,
                 ("division", Some(w), None) => got.0 == w.0 && got.1 != w.1 && b == w,
@@ -313,42 +319,6 @@ mod gated {
         });
         let done = |m: std::sync::Mutex<Option<T>>| m.into_inner().unwrap().expect("slot");
         slots.into_iter().map(done).collect()
-    }
-
-    /// The reason of a class row is asked from the compiler: another error is no store.
-    #[test]
-    fn a_store_is_known_by_its_error() {
-        let rows = "tests/lang_conformance/";
-        for (rel, store) in [
-            ("types/neg_array_elem_float.mind", true),
-            ("control/defer_body.mind", false),
-            ("control/else_if.mind", false),
-            ("types/neg_array_card_low.mind", false),
-        ] {
-            assert_eq!(
-                legs::refused_by_name(&format!("{rows}{rel}")),
-                store,
-                "{rel}"
-            );
-        }
-        let elements = "examples/mindc_mind/testdata/native_record_array/";
-        for (rel, store) in [
-            ("u8_aggregate_refuse.mind", true),
-            ("u8_float_refuse.mind", true),
-            ("u8_alias_refuse.mind", false),
-            ("reference_u8.mind", false),
-            ("../native_misc/a8_refuse_const_assign.mind", true),
-            (
-                "../native_scoped_fixed/sources/R10-extra-argument.mind",
-                true,
-            ),
-        ] {
-            assert_eq!(
-                legs::refused_by_name(&format!("{elements}{rel}")),
-                store,
-                "{rel}"
-            );
-        }
     }
 
     pub fn unchanged_bytes() {
@@ -509,3 +479,12 @@ fn identity_rebless_only_for_literal_modules() {
 ))]
 #[path = "support/mic3_decoded_text.rs"]
 mod decoded_text;
+
+#[cfg(all(
+    feature = "mlir-build",
+    feature = "std-surface",
+    feature = "cross-module-imports",
+    not(feature = "ffi-c-user")
+))]
+#[path = "support/mic3_refusals.rs"]
+mod refusals;
