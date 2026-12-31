@@ -992,6 +992,21 @@ call or `E2002` for a type; qualify the type or remove the conflicting import.
 A record literal says more than its name: where its fields are those of one of the
 records, `T { r: 41 }` is `c.T { r: 41 }`. Two records with these fields in another
 order or with other types stay `E2002`.
+A line `use pa.R;` names one record or enum, and yet the bare `R` is `E2002` as a type where a
+value of another `R` can come to the module by its types. The bare name of an enum is one in a
+variant `R::A` and in a pattern `R::A =>` as well. Two records differ where a field has another
+name, place or type, also in a record inside. Two enums `R` of two files are two types, also when
+they are written alike. What can come are the public types of each imported file, also by
+`use qa.f;`, and each type that its public functions and constants name, with the fields, the
+parts, the alias target and the methods of such a type. A function, a constant or a type without
+`pub` counts where the module names it all the same. A `Vec` or a map there that does not say what
+it holds can hold each type of that file and of the files that it imports. A file that has an `R`
+for itself inside does not count.
+The text names the two types: write the one that the value has, `pa.R` with `import pa;` or `qa.R`
+with `import qa;`, also in a pattern `qa.R::A =>`. The MLIR build of release 0.10.8 took the `R`
+that a file declares which came by a whole `import`, and its default build refused the name. A
+record literal `R { x: 1 }` and a record pattern alone, a type parameter `R` and an `R` that the
+module declares are read as before.
 An unimported sibling cannot supply the signature or symbol for an imported
 call. Legacy explicit multi-file checks retain their implicit project metadata
 when no manifest-captured import scope is available.

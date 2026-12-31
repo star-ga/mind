@@ -9,6 +9,10 @@ use std::collections::BTreeSet;
 
 use crate::ast::{Module, Node, Pattern, TypeAnn};
 use crate::diagnostics::Diagnostic;
+use crate::parser::unit_variants::record_let::is_of_a_pattern;
+
+#[cfg(all(feature = "cross-module-imports", feature = "std-surface"))]
+mod two_types;
 
 /// Resolve payload types locally first, then by the canonical project enum key.
 pub(super) fn variant_payload_of(enum_name: &str, variant: &str) -> Option<Vec<TypeAnn>> {
@@ -24,59 +28,46 @@ pub(super) fn variant_payload_of(enum_name: &str, variant: &str) -> Option<Vec<T
 pub(crate) fn validate(module: &Module, src: &str, file: Option<&str>) -> Vec<Diagnostic> {
     let mut errors = Vec::new();
     #[cfg(feature = "cross-module-imports")]
-    let imports = crate::qualified_enums::module_imports(module);
+    let imports = &crate::qualified_enums::module_imports(module);
+    #[cfg(feature = "cross-module-imports")]
+    let scope = Scope {
+        imports,
+        #[cfg(feature = "std-surface")]
+        types: two_types::Question::of(module, imports),
+    };
     #[cfg(feature = "cross-module-imports")]
     let local_types = local_type_names(module);
-    let typed = |ann: &TypeAnn, span: crate::ast::Span, errors: &mut Vec<Diagnostic>| {
+    // The word of a struct pattern is no type that the file writes.
+    let named = |ann: &TypeAnn, span, is_pattern: bool, errors: &mut Vec<Diagnostic>| {
         validate_type(
             ann,
-            span,
+            (span, is_pattern),
             src,
             file,
             #[cfg(feature = "cross-module-imports")]
-            &imports,
+            &scope,
             errors,
         )
+    };
+    let typed = |ann: &TypeAnn, span: crate::ast::Span, errors: &mut Vec<Diagnostic>| {
+        named(ann, span, false, errors);
     };
     let mut pending: Vec<&Node> = Vec::with_capacity(module.items.len() + 16);
     pending.extend(module.items.iter().rev());
     while let Some(node) = pending.pop() {
         match node {
             Node::Let {
+                name,
                 ann: Some(ann),
                 span,
                 ..
-            } => validate_type(
-                ann,
-                *span,
-                src,
-                file,
-                #[cfg(feature = "cross-module-imports")]
-                &imports,
-                &mut errors,
-            ),
+            } => named(ann, *span, is_of_a_pattern(name), &mut errors),
             Node::FnDef(fd, span) => {
                 if let Some(ret) = &fd.ret_type {
-                    validate_type(
-                        ret,
-                        *span,
-                        src,
-                        file,
-                        #[cfg(feature = "cross-module-imports")]
-                        &imports,
-                        &mut errors,
-                    );
+                    typed(ret, *span, &mut errors);
                 }
                 for param in &fd.params {
-                    validate_type(
-                        &param.ty,
-                        param.span,
-                        src,
-                        file,
-                        #[cfg(feature = "cross-module-imports")]
-                        &imports,
-                        &mut errors,
-                    );
+                    typed(&param.ty, param.span, &mut errors);
                 }
             }
             Node::Const {
@@ -88,15 +79,7 @@ pub(crate) fn validate(module: &Module, src: &str, file: Option<&str>) -> Vec<Di
             | Node::TypeAlias {
                 target: ann, span, ..
             }
-            | Node::As { ty: ann, span, .. } => validate_type(
-                ann,
-                *span,
-                src,
-                file,
-                #[cfg(feature = "cross-module-imports")]
-                &imports,
-                &mut errors,
-            ),
+            | Node::As { ty: ann, span, .. } => typed(ann, *span, &mut errors),
             Node::StructDef { fields, .. } => {
                 for field in fields {
                     #[cfg(all(feature = "std-surface", feature = "cross-module-imports"))]
@@ -104,18 +87,10 @@ pub(crate) fn validate(module: &Module, src: &str, file: Option<&str>) -> Vec<Di
                         &field.ty,
                         field.span,
                         (src, file),
-                        (&imports, &local_types),
+                        (imports, &local_types),
                         &mut errors,
                     );
-                    validate_type(
-                        &field.ty,
-                        field.span,
-                        src,
-                        file,
-                        #[cfg(feature = "cross-module-imports")]
-                        &imports,
-                        &mut errors,
-                    );
+                    typed(&field.ty, field.span, &mut errors);
                 }
             }
             Node::EnumDef { variants, span, .. } => {
@@ -125,43 +100,19 @@ pub(crate) fn validate(module: &Module, src: &str, file: Option<&str>) -> Vec<Di
                         ann,
                         *span,
                         (src, file),
-                        (&imports, &local_types),
+                        (imports, &local_types),
                         &mut errors,
                     );
-                    validate_type(
-                        ann,
-                        *span,
-                        src,
-                        file,
-                        #[cfg(feature = "cross-module-imports")]
-                        &imports,
-                        &mut errors,
-                    );
+                    typed(ann, *span, &mut errors);
                 }
             }
             Node::ExternBlock { fns, .. } => {
                 for function in fns {
                     if let Some(ret) = &function.ret_type {
-                        validate_type(
-                            ret,
-                            function.span,
-                            src,
-                            file,
-                            #[cfg(feature = "cross-module-imports")]
-                            &imports,
-                            &mut errors,
-                        );
+                        typed(ret, function.span, &mut errors);
                     }
                     for param in &function.params {
-                        validate_type(
-                            &param.ty,
-                            param.span,
-                            src,
-                            file,
-                            #[cfg(feature = "cross-module-imports")]
-                            &imports,
-                            &mut errors,
-                        );
+                        typed(&param.ty, param.span, &mut errors);
                     }
                 }
             }
@@ -173,32 +124,20 @@ pub(crate) fn validate(module: &Module, src: &str, file: Option<&str>) -> Vec<Di
                     typed(&param.ty, param.span, &mut errors);
                 }
             }
+            #[cfg(feature = "cross-module-imports")]
             Node::StructLit { name, span, .. } if !name.contains(['.', ':']) => {
-                typed(&TypeAnn::Named(name.clone()), *span, &mut errors);
+                if let Some(text) = ambiguous(name, imports) {
+                    let code = super::resolve::UNKNOWN_IDENT_CODE;
+                    errors.push(super::diag_from_span(src, file, text, *span, code));
+                }
             }
             Node::TraitDef { methods, .. } => {
                 for method in methods {
                     if let Some(ret) = &method.ret_type {
-                        validate_type(
-                            ret,
-                            method.span,
-                            src,
-                            file,
-                            #[cfg(feature = "cross-module-imports")]
-                            &imports,
-                            &mut errors,
-                        );
+                        typed(ret, method.span, &mut errors);
                     }
                     for param in &method.params {
-                        validate_type(
-                            &param.ty,
-                            param.span,
-                            src,
-                            file,
-                            #[cfg(feature = "cross-module-imports")]
-                            &imports,
-                            &mut errors,
-                        );
+                        typed(&param.ty, param.span, &mut errors);
                     }
                 }
             }
@@ -210,7 +149,7 @@ pub(crate) fn validate(module: &Module, src: &str, file: Option<&str>) -> Vec<Di
                         src,
                         file,
                         #[cfg(feature = "cross-module-imports")]
-                        &imports,
+                        imports,
                         #[cfg(feature = "cross-module-imports")]
                         &local_types,
                         &mut errors,
@@ -219,11 +158,16 @@ pub(crate) fn validate(module: &Module, src: &str, file: Option<&str>) -> Vec<Di
             }
             #[cfg(feature = "cross-module-imports")]
             Node::Lit(crate::ast::Literal::Ident(path), span) => {
-                check_bare_variant_path(path, *span, src, file, &imports, &local_types, &mut errors)
+                check_bare_variant_path(path, *span, src, file, imports, &local_types, &mut errors)
             }
             _ => {}
         }
         super::nerve_walk::for_each_child(node, &mut |child| pending.push(child));
+    }
+    #[cfg(all(feature = "std-surface", feature = "cross-module-imports"))]
+    for (span, text) in scope.types.of_variants(src) {
+        let code = super::resolve::UNKNOWN_IDENT_CODE;
+        errors.push(super::diag_from_span(src, file, text, span, code));
     }
     errors
 }
@@ -263,12 +207,32 @@ fn wider_than_64_bits(name: &str) -> Option<u32> {
     digits.parse::<u32>().ok().filter(|bits| *bits > 64)
 }
 
+/// The refusal of the bare type `name` that several imports of the module give.
+#[cfg(feature = "cross-module-imports")]
+fn ambiguous(name: &str, imports: &[String]) -> Option<String> {
+    let current = crate::qualified_enums::current_module_path();
+    let is_ambiguous = crate::ir::with_global_enums(|g| {
+        let registry = &g.qualified;
+        registry.bare_type_is_ambiguous(name, imports, current.as_deref())
+    });
+    (is_ambiguous && !name.contains('.'))
+        .then(|| format!("ambiguous bare type `{name}`; qualify it with its module"))
+}
+
+/// What a type of the module is asked with.
+#[cfg(feature = "cross-module-imports")]
+struct Scope<'a> {
+    imports: &'a [String],
+    #[cfg(feature = "std-surface")]
+    types: two_types::Question<'a>,
+}
+
 fn validate_type(
     ann: &TypeAnn,
-    span: crate::ast::Span,
+    (span, _is_pattern): (crate::ast::Span, bool),
     src: &str,
     file: Option<&str>,
-    #[cfg(feature = "cross-module-imports")] imports: &[String],
+    #[cfg(feature = "cross-module-imports")] scope: &Scope<'_>,
     errors: &mut Vec<Diagnostic>,
 ) {
     // The root is visited without a heap worklist: a scalar or tensor
@@ -341,7 +305,7 @@ fn validate_type(
                 _g.qualified.is_canonical_type(name)
                     || _g.qualified.source_type_is_visible(
                         name,
-                        imports,
+                        scope.imports,
                         crate::qualified_enums::current_module_path().as_deref(),
                     )
             }
@@ -351,22 +315,15 @@ fn validate_type(
             }
         });
         #[cfg(feature = "cross-module-imports")]
-        if !name.contains('.')
-            && crate::ir::with_global_enums(|g| {
-                g.qualified.bare_type_is_ambiguous(
-                    name,
-                    imports,
-                    crate::qualified_enums::current_module_path().as_deref(),
-                )
-            })
-        {
-            errors.push(super::diag_from_span(
-                src,
-                file,
-                format!("ambiguous bare type `{name}`; qualify it with its module"),
-                span,
-                super::resolve::UNKNOWN_IDENT_CODE,
-            ));
+        let text = ambiguous(name, scope.imports);
+        #[cfg(all(feature = "cross-module-imports", feature = "std-surface"))]
+        let two_types = || scope.types.refusal(name, span).filter(|_| !_is_pattern);
+        #[cfg(all(feature = "cross-module-imports", feature = "std-surface"))]
+        let text = text.or_else(two_types);
+        #[cfg(feature = "cross-module-imports")]
+        if let Some(text) = text {
+            let code = super::resolve::UNKNOWN_IDENT_CODE;
+            errors.push(super::diag_from_span(src, file, text, span, code));
             continue;
         }
         if name.contains('.') && !known {

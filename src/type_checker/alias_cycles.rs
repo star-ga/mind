@@ -182,7 +182,7 @@ fn inline_names<'a>(ty: &'a TypeAnn, found: &mut Vec<&'a str>) {
 }
 
 /// Each name of a type that `ty` holds.
-fn names<'a>(ty: &'a TypeAnn, found: &mut impl FnMut(&'a str)) {
+pub(crate) fn names<'a>(ty: &'a TypeAnn, found: &mut impl FnMut(&'a str)) {
     match ty {
         TypeAnn::Named(name) => found(name),
         TypeAnn::Slice { element, .. }

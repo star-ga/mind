@@ -10,6 +10,9 @@ use std::ops::Deref;
 use std::sync::Arc;
 
 #[cfg(feature = "std-surface")]
+pub(crate) mod two_types;
+
+#[cfg(feature = "std-surface")]
 use super::last_part;
 use super::{canonical_module, qualifier_matches};
 #[cfg(feature = "std-surface")]
@@ -22,6 +25,9 @@ pub(crate) struct ExportedTypes {
     by_name: Arc<BTreeMap<String, Vec<String>>>,
     /// Those without `pub`: a module with no `export` list gives them out too.
     pub(super) private: BTreeSet<String>,
+    /// What the files and the types of the program bring, from the first question on.
+    #[cfg(feature = "std-surface")]
+    graph: std::sync::OnceLock<two_types::Graph>,
 }
 
 impl From<BTreeSet<String>> for ExportedTypes {
@@ -37,6 +43,8 @@ impl From<BTreeSet<String>> for ExportedTypes {
             all: Arc::new(all),
             by_name: Arc::new(by_name),
             private: BTreeSet::new(),
+            #[cfg(feature = "std-surface")]
+            graph: std::sync::OnceLock::new(),
         }
     }
 }

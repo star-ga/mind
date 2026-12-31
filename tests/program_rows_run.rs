@@ -16,7 +16,7 @@
 ))]
 
 mod common;
-use common::name_rows::{said, table, test_prints};
+use common::name_rows::{said, table, test_prints, test_refused, tested};
 use common::run_limit::{Awake, output_within};
 use std::process::Command;
 use std::time::Duration;
@@ -99,6 +99,7 @@ tables!(
     other_plain_enum,
     bytes_of_a_length,
     number_results,
+    one_name_two_records,
 );
 
 /// The warning of a `print` that 0.10.8 wrote in another order stands one time in the check, in both
@@ -125,6 +126,30 @@ fn a_print_in_another_order_is_told_on_each_way() {
         assert_eq!(lines.count(), 1, "{way}\n{log}");
         assert!(log.contains("print_order"), "{way}\n{log}");
     }
+}
+
+/// `mindc test` asks the rule of `one_name_two_records` too: a type is refused, a literal is not.
+#[test]
+fn a_name_of_two_records_in_a_test_run() {
+    let pa = "pub struct R { x: i64, y: i64 }\npub fn p() -> R { return R { x: 3, y: 4 }; }\n";
+    let qa = "pub struct R { y: i64, x: i64 }\npub fn q() -> R { return R { x: 1, y: 2 }; }\n";
+    let files = &[("pa", pa), ("qa", qa)];
+    let main = |body: &str| {
+        let head = "use pa.R;\nimport qa;\nfn main() -> i64 { return 0; }\n";
+        format!("{head}#[test]\nfn one() {{ {body} }}\n")
+    };
+    let row = "one_name_two_records";
+    let typed = main("let r: R = qa.q(); assert r.x == 1;");
+    test_refused(&format!("{row}_type"), &typed, files, "E2002");
+    let ways = "let r = R { x: 3, y: 4 }; assert r.y == 4; let s: qa.R = qa.q(); assert s.x == 1;";
+    tested(&format!("{row}_ways"), &main(ways), files, 1);
+    // A text in a pattern is no code. No build takes such a pattern, `mindc test` does.
+    let pa = "pub enum R { P(i64), T(String) }\npub fn p() -> R { return R::T(\"R::P\"); }\n";
+    let qa = "pub enum R { T(String), P(i64) }\npub fn q() -> i64 { return 1; }\n";
+    let arms = "pa.R::T(\"R::P\") => 6, pa.R::T(t) => 7, pa.R::P(k) => k";
+    let text = main(&format!("assert match pa.p() {{ {arms} }} == 6;"));
+    let text = text.replacen("use pa.R;", "use pa.R;\nimport pa;", 1);
+    tested(&format!("{row}_text"), &text, &[("pa", pa), ("qa", qa)], 1);
 }
 
 /// `mindc test` prints what the image of each program of the table prints.

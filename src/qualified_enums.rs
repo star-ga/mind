@@ -24,7 +24,7 @@ mod built_in_names;
 #[cfg(feature = "cross-module-imports")]
 mod canonical_types;
 #[cfg(feature = "cross-module-imports")]
-mod exported;
+pub(crate) mod exported;
 #[cfg(feature = "cross-module-imports")]
 mod table_entries;
 #[cfg(feature = "cross-module-imports")]

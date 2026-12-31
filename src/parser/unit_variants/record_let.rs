@@ -23,6 +23,11 @@ use crate::parser::{P, ParseError};
 /// The name of the matched value starts with it.
 const HIDDEN: &str = "__mind_record_";
 
+/// Is the type of the `let` of this name the word of a struct pattern?
+pub(crate) fn is_of_a_pattern(name: &str) -> bool {
+    name.starts_with(HIDDEN)
+}
+
 impl P<'_> {
     /// Is a name with a `{` behind it at the cursor?
     pub(in crate::parser) fn at_record_pattern(&self) -> bool {
