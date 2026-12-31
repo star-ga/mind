@@ -99,10 +99,10 @@ fn unseen_methods(module: &Module) -> impl Iterator<Item = String> {
                 Node::FnDef(def, _) => drops(&def.body, def.ret_type.is_none(), &mut unread),
                 node => drops_in(node, false, &mut unread),
             }
-            if let Node::MethodCall { method, span, .. } = node
-                && !types.contains_key(span)
-            {
-                found.push((method.clone(), (span.start(), span.end())));
+            if let Node::MethodCall { method, span, .. } = node {
+                if !types.contains_key(span) {
+                    found.push((method.clone(), (span.start(), span.end())));
+                }
             }
         });
     }

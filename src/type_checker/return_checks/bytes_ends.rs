@@ -185,9 +185,11 @@ fn judge(def: &FnDefData) -> Option<Span> {
 pub(super) fn check(module: &Module, src: &str, file: Option<&str>, errs: &mut Vec<Pretty>) {
     let mut pending: Vec<&Node> = module.items.iter().collect();
     while let Some(node) = pending.pop() {
-        if let Node::FnDef(def, _) = node
-            && let Some(at) = judge(def)
-        {
+        let at = match node {
+            Node::FnDef(def, _) => judge(def),
+            _ => None,
+        };
+        if let Some(at) = at {
             let text = format!(
                 "{TWO_KINDS}, and another way of this function gives a text: the caller reads both \
                  in one way; write the text on this way too, or give each way a list"

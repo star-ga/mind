@@ -163,20 +163,20 @@ fn function_at(module: &mut Module, end: Span) -> Option<usize> {
 /// Each value of the type `mark()` in `node` becomes the stop, or a 0 without `why`. The pass gives
 /// such a value and its part one place, which no text does.
 fn stop(node: &mut Node, why: Option<&str>) {
-    if let Node::Tuple { elements, span } = node
-        && matches!(&elements[..], [Node::Lit(Literal::Int(0), at)] if at == span)
-    {
-        let span = *span;
-        let zero = Node::Lit(Literal::Int(0), span);
-        *node = match why {
-            Some(why) => Node::Assert {
-                cond: Box::new(zero),
-                msg: Some(why.to_string()),
-                span,
-            },
-            None => zero,
-        };
-        return;
+    if let Node::Tuple { elements, span } = node {
+        if matches!(&elements[..], [Node::Lit(Literal::Int(0), at)] if at == span) {
+            let span = *span;
+            let zero = Node::Lit(Literal::Int(0), span);
+            *node = match why {
+                Some(why) => Node::Assert {
+                    cond: Box::new(zero),
+                    msg: Some(why.to_string()),
+                    span,
+                },
+                None => zero,
+            };
+            return;
+        }
     }
     for part in node_children_mut(node) {
         stop(part, why);

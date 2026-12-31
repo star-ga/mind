@@ -70,11 +70,10 @@ fn type_the_read(module: &mut Module) {
         }
     }
     for item in &mut module.items {
-        if let Node::FnDef(def, _) = item
-            && def.ret_type.is_none()
-            && read.contains(&def.name)
-        {
-            def.ret_type = Some(TypeAnn::ScalarI64);
+        if let Node::FnDef(def, _) = item {
+            if def.ret_type.is_none() && read.contains(&def.name) {
+                def.ret_type = Some(TypeAnn::ScalarI64);
+            }
         }
     }
 }
