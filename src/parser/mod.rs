@@ -3399,7 +3399,10 @@ impl<'a> P<'a> {
                     // receiver falls through to the struct-field / module-call
                     // handling below. A cross-module enum (defined in a sibling
                     // source file) resolves via the project-wide registry too.
-                    if self.is_enum_name(first) && !self.local_heads.contains(&start) {
+                    if self.is_enum_name(first)
+                        && !self.local_heads.contains(&start)
+                        && !self.import_keeps(first, &ident[dot_idx + 1..])
+                    {
                         let qualified = format!("{}::{}", first, &ident[dot_idx + 1..]);
                         self.skip_ws();
                         if self.at(b'(') {
