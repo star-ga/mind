@@ -124,7 +124,7 @@ A right call of these functions gives another answer than in 0.10.8.
 - A record that is written new at a lookup of a map, `m.get(P { x: 1 })` (E2001): no map holds it.
 - A `fn main` whose result is no number (E2001).
 - A struct compared with a written number other than 0 and -1: `p == 1` (E2004). Compare a field.
-- A change of a part of a constant: `A[0] = 5`, `A.x = 5` and `L.push(5)` (E2009). Write `let mut a = A;` and change `a`. One store of this kind is a warning, see "Changes in 0.11".
+- A change of a part of a constant: `A[0] = 5`, `A.x = 5` and `L.push(5)` (E2009). It holds for a constant of another file too, `use near.A;` or `near.A[0] = 5`, also where one function alone names it: 0.10.8 built that, and the function read 5 while the file of the constant still read 1. Write `let mut a = A;` and change `a`. One store into a constant of the same file is a warning, see "Changes in 0.11".
 - `tensor.rand` in a built program (`lower.random_tensor`): the interpreter alone draws the numbers. Write the elements as a literal, or calculate them from a seed in a loop.
 - A set in the place of a map, or the other way, with other keys, or with texts or floats as the values of the map (E2001). With the same keys and numbers as values the two stand for each other. Write a new set in a loop: `for k in m { s.add(k); }`.
 - A written number, a calculation, a length or a `u8` as a key or a value of a map whose keys or values are texts, lists or records: `m.insert(5, 9)` with a `map<String, i64>` (E2001). Write a value of the type that the map names.
@@ -225,7 +225,7 @@ These forms build with a warning. They keep the value that they have in 0.10.8 w
 - **A call that gives a lent variable a new value which the caller does not see.** It builds with a warning. From 0.11 on it is refused (E2402).
 - **An enum value with parts on one way and a number on another one, where the source shows that the number runs.** It has a warning until 0.11. In each other place such a value is no number (E2001, E2005).
 - **A key or a value that is an `i64` from a name, a read or a call, in a map whose keys or values are texts, lists or records,** builds with the warning `value_change`. From 0.11 on it is refused (E2001). Write the type that the word has.
-- **A store into an element of a constant array that one function alone names, in no loop.** It keeps its value of 0.10.8. From 0.11 on it is refused (E2009).
+- **A store into an element of a constant array of the same file that one function alone names, in no loop.** It keeps its value of 0.10.8. From 0.11 on it is refused (E2009).
 - **A function without `pub` that a call of another file means.** With a `fn vec_len(v: i64)` in a file that the program imports, `vec_len(3)` means that function and `vec_len(v)` with a list the one of std, as in 0.10.8 (`private_item`). From 0.11 on the call is refused. Write `pub` before the function.
 - **Two enums or two type aliases of one name in one file.** Each variant keeps its number and its parts, and the last alias counts. Give one of them another name.
 - **An argument of `pop`**: `v.pop(0)` works out its argument, drops it and gives the last element. Write `v.pop()`, or `v[0]` for the first element. A method that only reads keeps such an argument, with the warning `unread_argument`.
