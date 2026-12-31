@@ -391,7 +391,11 @@ fn ambient_std_admits_only_what_runtime_support_links() {
 #[test]
 fn a_record_is_given_back_by_its_handle() {
     assert_parity("records_given_back", RECORDS_GIVEN_BACK, 198);
-    assert_parity("rationals_given_back", RATIONALS_GIVEN_BACK, 126);
+    assert_interpreter("rationals_given_back", RATIONALS_GIVEN_BACK, 126);
+    // `p.value` reads a field of a record of std. A build without `cross-module-imports` refuses
+    // that read (E6009), as the build of release 0.10.8 did.
+    #[cfg(feature = "cross-module-imports")]
+    assert_native("rationals_given_back", RATIONALS_GIVEN_BACK, 126);
 }
 
 #[test]
