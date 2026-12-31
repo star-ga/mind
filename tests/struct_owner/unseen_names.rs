@@ -6,7 +6,8 @@
 //! record of a value is known, or the program is refused with the way to write it.
 
 use crate::common::project_parity::{
-    Modules, Outcome, assert_both, build_outcome, can_build, eval_passes,
+    Modules, Outcome, assert_both, assert_unread_element, build_outcome, can_build, check,
+    eval_passes,
 };
 
 /// The program builds and gives `want`, or for `None` it is refused with E2001 and each of `says`.
@@ -24,6 +25,15 @@ pub(super) fn row(stem: &str, main: &str, modules: Modules, want: Option<i32>, s
         (Outcome::Refused(log), Some(_)) => panic!("{stem}: must build\n{log}"),
         (Outcome::Crash(log), _) => panic!("{stem}: {log}"),
     }
+}
+
+/// Release 0.10.8 built the program and read `wrong`, the value of another field: it builds, and
+/// a warning names the place.
+pub(super) fn warned(stem: &str, main: &str, modules: Modules, wrong: i32) {
+    let (status, log) = check(&format!("{stem}_check"), main, modules);
+    assert_eq!(status, 0, "{stem}: {log}");
+    assert!(log.contains("refused from 0.11 on"), "{stem}: {log}");
+    row(stem, main, modules, Some(wrong), &[]);
 }
 
 /// `kc` declares the record `N` with the fields in another order than the reader.
@@ -87,8 +97,13 @@ fn a_name_that_std_has_too_is_not_the_record_of_the_reader() {
         let seen = ka("import kc;\n", &format!("kc.{name}"));
         reads(&format!("{stem}_seen"), name, (&seen, &[]), Some(10), &[]);
     }
-    // A bare `Map` is the one of the language there.
-    reads("unseen_std_map", "Map", (&ka("", "Map"), &[]), None, &[]);
+    // A bare `Map` is the one of the language there, and it has no field `x`.
+    let (map, kc) = (ka("", "Map"), kc("Map"));
+    let modules: Modules = &[("ka", &map), ("kc", &kc), ("kz", KZ)];
+    let main = "import ka;\nimport kz;\nstruct Map { x: i64, y: i64 }\n\
+        fn score() -> i64 { let r = kz.r(); return r.v.x; }\n";
+    let outcome = build_outcome("unseen_std_map", main, modules);
+    assert!(matches!(outcome, Outcome::Refused(_)));
     reads(
         "unseen_std_map_seen",
         "Map",
@@ -146,7 +161,8 @@ fn a_type_parameter_hides_a_record_in_its_own_function_only() {
     }
 }
 
-/// The first values of a list say which record a read takes: another one is refused.
+/// The first values of a list say which record a read takes: another one gets a warning, and one
+/// that its module does not see is refused.
 #[test]
 fn a_list_without_a_written_type_keeps_one_record() {
     if !can_build() {
@@ -181,7 +197,14 @@ fn a_list_without_a_written_type_keeps_one_record() {
                  let r = kz.r(); let n = r.n; let mut a = [P {{ x: 1, y: 2 }}]; {store} }}\n"
             );
             let modules: Modules = &[("ka", ka), ("kc", &kc), ("kz", KZ)];
-            row(&format!("one_list_{name}_{of}"), &main, modules, want, says);
+            let stem = format!("one_list_{name}_{of}");
+            // Release 0.10.8 did not know the element of an inner list, and `mindc test` runs no
+            // `push` on one.
+            match (of, name) {
+                ("other", "inner") => assert_unread_element(&stem, &main, modules, None),
+                ("other", _) => warned(&stem, &main, modules, 20),
+                _ => row(&stem, &main, modules, want, says),
+            }
         }
     }
 }
@@ -193,22 +216,19 @@ fn a_literal_of_a_record_of_another_module_keeps_its_field_types() {
         return;
     }
     let (kc, seen) = (kc("P"), ka("import kc;\n", "kc.P"));
-    for (stem, value, want) in [
-        ("other", "P { x: 10, y: 20 }", None),
-        ("right", "kc.P { x: 10, y: 20 }", Some(10)),
+    for (stem, value) in [
+        ("other", "P { x: 10, y: 20 }"),
+        ("right", "kc.P { x: 10, y: 20 }"),
     ] {
         let main = format!(
             "import ka;\nimport kc;\nimport kz;\nstruct P {{ x: i64, y: i64 }}\n\
              fn score() -> i64 {{ return kz.rd(ka.R {{ n: 1, v: {value} }}); }}\n"
         );
         let modules: Modules = &[("ka", &seen), ("kc", &kc), ("kz", KZ)];
-        row(
-            &format!("literal_{stem}"),
-            &main,
-            modules,
-            want,
-            &["`kc.P`"],
-        );
+        match stem {
+            "other" => warned("literal_other", &main, modules, 20),
+            _ => row("literal_right", &main, modules, Some(10), &[]),
+        }
     }
 }
 

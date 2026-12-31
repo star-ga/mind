@@ -355,7 +355,7 @@ fn resolve_field(
     // payload is not in the table: `struct_env` has the type of it and of its elements.
     step1.or_else(|| {
         let noted = receiver_types.get(span).cloned();
-        let struct_name = noted.or_else(|| receiver_struct_type(receiver, ir, struct_env))?;
+        let struct_name = noted.or_else(|| receiver_struct::by_names(receiver, ir, struct_env))?;
         let key = struct_key_for(ir, &struct_name);
         let fields = ir.struct_defs.get(key)?;
         let idx = fields.iter().position(|f| f == field)?;

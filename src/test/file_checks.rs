@@ -19,7 +19,9 @@ pub(super) fn check_file(path: &Path, source: &str) -> Option<String> {
     crate::eval::desugar_traits(&mut module, source, file);
     crate::eval::desugar_closures(&mut module, source, file);
     let env = crate::type_checker::TypeEnv::default();
+    let by_name = crate::test::by_name::ByName::set();
     let found = crate::type_checker::check_module_types_in_file(&module, source, file, &env);
+    drop(by_name);
     let found = crate::diagnostics::report_sign_changes(found, source);
     let refused: Vec<String> = found
         .iter()

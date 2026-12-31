@@ -15,6 +15,7 @@ use super::{
 };
 use crate::ast::{Literal, Node, Span, TypeAnn};
 use crate::eval::closures::node_children_ref;
+use crate::eval::struct_resolver::release_0108;
 use crate::ir::{IRModule, ValueId};
 
 /// The key beside a name that holds a fixed array: its length. The owner of the name stays as it
@@ -181,7 +182,7 @@ pub(super) fn array_element_track(ty: &TypeAnn) -> Option<String> {
     match ty {
         TypeAnn::Generic { name, args } if name == "array" => element_type_sentinel(args.first()?),
         TypeAnn::Slice { element, .. } => element_type_sentinel(element),
-        TypeAnn::Ref { target, .. } => array_element_track(target),
+        TypeAnn::Ref { target, .. } if !release_0108::is_on() => array_element_track(target),
         _ => None,
     }
 }
@@ -200,6 +201,7 @@ pub(super) fn receiver_collection_sentinel(
     struct_env: &ScopeMap<String>,
     receiver_types: &HashMap<Span, String>,
 ) -> Option<&'static str> {
+    let receiver = release_0108::seen(receiver)?;
     match receiver {
         Node::Lit(Literal::Ident(v), _) => {
             match struct_env.get(v).map(|s| collection_mark(s, ir)) {

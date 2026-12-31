@@ -60,12 +60,30 @@ fn signed(n: i64) -> i64 {
     vec_get(s, 0) / 3
 }
 
+fn of_list(l: array<Vec<u64>>) -> i64 { (vec_get(l[0], 0) / 3 % 1000) as i64 }
+
+fn in_a_list(n: i64) -> i64 {
+    let w = if n == 1 { vec_new() } else { wide() };
+    let l = [w];
+    of_list(l)
+}
+
+fn of_option(o: Option<Vec>) -> i64 { match o { Some(v) => vec_get(v, 0), None => 0 } }
+
+fn in_an_option(n: i64) -> i64 {
+    let w = if n == 1 { vec_new() } else { wide() };
+    let o = Some(w);
+    of_option(o)
+}
+
 fn main() -> i64 {
     print(first_arm(0)); // = 205
     print(last_arm(0)); // = 205
     print(assigned(0)); // = 205
     print(in_a_loop()); // = 205
     print(signed(0)); // = -3
+    print(in_a_list(0)); // = 205
+    print(in_an_option(0)); // = -1
     return 0;
 }
 "#;
@@ -179,6 +197,12 @@ fn both(name: &str, program: &str, want: &[&str]) {
         source,
     ]);
     assert!(done.status.success(), "{}", said(&done));
+    // `Vec`, `Vec<u64>` and a new `Vec` in one name are one type: the build has no word for them.
+    assert!(
+        !said(&done).contains("expected the type"),
+        "{}",
+        said(&done)
+    );
     let ran = Command::new(&bin).output().expect("run the program");
     let text = String::from_utf8_lossy(&ran.stdout);
     let got: Vec<&str> = text.split_whitespace().collect();
@@ -201,11 +225,12 @@ fn both(name: &str, program: &str, want: &[&str]) {
     let text = said(&done);
     assert!(done.status.success(), "test: {text}");
     assert!(text.contains("1 passed"), "test: {text}");
+    assert!(!text.contains("expected the type"), "test: {text}");
 }
 
 #[test]
 fn a_new_vec_keeps_the_unsigned_element_of_the_other_way() {
-    let want = ["205", "205", "205", "205", "-3"];
+    let want = ["205", "205", "205", "205", "-3", "205", "-1"];
     both("unsigned_vec_element", PROGRAM, &want);
 }
 

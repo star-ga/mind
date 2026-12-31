@@ -182,7 +182,7 @@ fn decide_print(fact: facts::Fact) -> Result<bool, RefusedKind> {
         Fact::Tuple(mut parts, _) if parts.len() == 1 => decide_print(parts.remove(0)),
         Fact::Tuple(..) => Err(RefusedKind::PrintAggregate("a tuple")),
         Fact::Sum(..) => Err(RefusedKind::PrintAggregate("an `Option` or `Result` value")),
-        Fact::Unknown | Fact::Any | Fact::MaybeStr | Fact::Enums | Fact::Mixed => {
+        Fact::Unknown | Fact::Any | Fact::MaybeStr | Fact::Enums | Fact::Mixed(_) => {
             Err(RefusedKind::PrintUntyped)
         }
     }
@@ -432,9 +432,8 @@ pub(crate) fn analyze(module: &Module) -> Analysis {
     analyze_with(module, false)
 }
 
-/// Analyze `module` for the interpreter: as for lowering, and a method call
-/// on a string also becomes the `string_<method>` call the MLIR lowering
-/// makes for it, so `mindc test` runs the same std function.
+/// Analyze `module` for the interpreter: as for lowering, and a method call on a string also becomes
+/// the `string_<method>` call the MLIR lowering makes for it, so `mindc test` runs the same function.
 pub(crate) fn analyze_interpreted(module: &Module) -> Analysis {
     analyze_with(module, true)
 }
@@ -501,11 +500,11 @@ fn analyze_with(module: &Module, desugar_methods: bool) -> Analysis {
     }
 }
 
-/// Lowering entry: report each refused comparison through the check-time
-/// refusal sink (which `mindc check` and `mindc build` consult before
-/// lowering), then return the rewritten clone.
+/// Lowering entry: report each refused comparison through the check-time refusal sink (which
+/// `mindc check` and `mindc build` consult before lowering), then return the rewritten clone.
 pub(crate) fn normalize(module: &Module) -> Option<Module> {
     let marked = io_calls::mark(module);
+    elements::element_reads::tell_lowering();
     let analysis = analyze(marked.as_ref().map_or(module, |m| &m.module));
     for refused in analysis.refused.iter().filter(|r| !r.kind.is_print()) {
         segments::report_refused(refused);

@@ -8,8 +8,18 @@
 use super::super::facts::{CLOSURE_RECORD, Decls, Fact};
 use super::super::kinds::{Family, Num};
 use super::super::misfit::shown;
+use super::same_layout::{MANY, OTHER};
 use super::type_names::is_collection;
 use super::unseen;
+
+/// How the text names one of the ways of a value of several types.
+fn shown_way(way: &str) -> String {
+    match way {
+        OTHER => "another type".to_string(),
+        MANY => "one of many records".to_string(),
+        way => shown(way),
+    }
+}
 
 /// How a program writes the type of a value with `fact`.
 fn written(fact: &Fact) -> String {
@@ -35,6 +45,10 @@ fn written(fact: &Fact) -> String {
             _ => format!("Option<{}>", written(ok)),
         },
         Fact::Pointer(_) => "fn".to_string(),
+        Fact::Mixed(ways) if !ways.is_empty() => {
+            let ways: Vec<String> = ways.iter().map(|way| shown_way(way)).collect();
+            ways.join("` or `")
+        }
         _ => "_".to_string(),
     }
 }
@@ -79,6 +93,10 @@ impl Decls {
                         "{literal}, or the cast `x as {name}` where the number is the address of \
                          a `{name}`"
                     ),
+                    _ if self.other_field_in(want, found).is_some() => literal,
+                    _ if matches!(found, Fact::Record(_) | Fact::Mixed(_)) => {
+                        format!("{literal}, or the cast `x as {name}` where the value is one")
+                    }
                     _ => literal,
                 }
             }

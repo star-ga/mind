@@ -17,13 +17,8 @@
 //! correct `__mind_load_i64` even for receivers that aren't a plain
 //! `Ident` (`a.b.c`, `foo().x`, struct-typed parameters).
 //!
-//! Internal review (2026-05-18) picked **β — type-checker struct
-//! annotation** over the post-lowering IR-pass alternative. We implement that as a
-//! lightweight pre-pass that runs once per module before lowering and
-//! builds a `HashMap<Span, String>` keyed on each `FieldAccess`
-//! receiver-position span. The full type-checker is not invoked; we
-//! track only what `FieldAccess` lowering needs (struct-name bindings),
-//! which keeps the pass O(n) over the AST with a small constant.
+//! A light pass that runs once per module before the lowering. It tracks only the names of the
+//! records, so it is O(n) over the AST.
 //!
 //! Gated under `feature = "std-surface"` by its `mod` declaration in
 //! `src/eval/mod.rs` — non-feature builds construct
@@ -36,6 +31,7 @@ use crate::scope_map::ScopeMap;
 
 mod binders;
 mod inference;
+pub(crate) mod release_0108;
 use super::callees::Callees;
 pub(super) use super::traits::calls::pattern_names;
 use inference::{infer_struct, unwrap_to_named, update_binding};
@@ -90,11 +86,21 @@ pub type FieldAccessTypes = HashMap<Span, String>;
 ///   i64-shaped (heap-record ABI Option C, P0e); the table only records
 ///   fields whose declared type names a concrete known struct.
 pub fn build_field_access_types(module: &Module) -> FieldAccessTypes {
-    receiver_types(module, None)
+    table(module, None, false)
+}
+
+/// The same table for the lowering, which can know only what release 0.10.8 knew.
+pub(crate) fn lowering_types(module: &Module) -> FieldAccessTypes {
+    table(module, None, release_0108::is_on())
 }
 
 /// The same table. For `call_arity`, `more` names the enums, which count as records there.
 pub(crate) fn receiver_types(module: &Module, more: Option<Vec<String>>) -> FieldAccessTypes {
+    table(module, more, false)
+}
+
+/// The same table, or the one of release 0.10.8 (`before`).
+fn table(module: &Module, more: Option<Vec<String>>, before: bool) -> FieldAccessTypes {
     let mut types = FieldAccessTypes::new();
 
     // First pass — collect known struct names and per-field struct types
@@ -104,7 +110,7 @@ pub(crate) fn receiver_types(module: &Module, more: Option<Vec<String>>) -> Fiel
     let mut field_types: FieldTypes = FieldTypes::new();
     let aliases = super::type_aliases::LocalTypeAliases::new(&module.items);
     let mut returns = Callees::of_module(module, &aliases);
-    returns.written = written;
+    (returns.written, returns.before) = (written, before);
     // The description of each type alias, for the binders.
     for item in &module.items {
         if let Node::TypeAlias { name, target, .. } = item {
@@ -122,7 +128,12 @@ pub(crate) fn receiver_types(module: &Module, more: Option<Vec<String>>) -> Fiel
             // `&T` / `&mut T` / `[T]` / `&[T]`). The "is this a real
             // struct?" filter runs in the second pass below, after
             // all struct names are known, since a field's struct may be declared textually later.
-            for (f, ty) in fields.iter().map(|f| (f, aliases.resolve(&f.ty))) {
+            for f in fields {
+                let ty = if before {
+                    f.ty.clone()
+                } else {
+                    aliases.resolve(&f.ty)
+                };
                 if let Some(t) = unwrap_to_named(&ty) {
                     field_types.insert((name.clone(), f.name.clone()), t.to_string());
                 }
@@ -359,14 +370,8 @@ fn walk_expr(
             for a in args {
                 walk_expr(a, vars, returns, struct_defs, field_types, types);
             }
-            // RFC 0005 method-as-field brick — record the receiver's
-            // struct type at the MethodCall's own span so the lowering
-            // arm can resolve a zero-arg accessor method (`s.len()`) to
-            // the same field load the `FieldAccess` arm emits for `s.len`.
-            // Mirror of the `FieldAccess` arm: lowering keys the side-table
-            // on the node span and looks up the field offset in
-            // `ir.struct_defs[T]`. Purely additive — method calls are absent
-            // from the keystone and all of std, so no emitted bytes change.
+            // The receiver's struct type stands at the call's own span too: the lowering
+            // resolves an accessor without arguments (`s.len()`) to the load of `s.len`.
             if let Some(t) = infer_struct(receiver, vars, returns, field_types) {
                 if struct_defs.iter().any(|s| s == &t) {
                     types.insert(*span, t);
@@ -432,12 +437,7 @@ fn walk_expr(
                 walk_stmt(stmt, &mut local, returns, struct_defs, field_types, types);
             }
         }
-        // A `while` loop body is a scope, like a Block/If branch. Without this
-        // arm a `FieldAccess` inside the loop body — `make().field`,
-        // `a.b.c`, or a method accessor — was never recorded in the side-table,
-        // so lowering's Step 2 could not resolve it and it fell through to the
-        // `ConstI64(0)` placeholder (a SILENT wrong-value read). Snapshot `vars`
-        // so an in-loop `let` shadow does not leak past the loop.
+        // A `while` loop body is a scope, like a Block/If branch.
         Node::While { cond, body, .. } => {
             walk_expr(cond, vars, returns, struct_defs, field_types, types);
             let mut local = vars.clone();

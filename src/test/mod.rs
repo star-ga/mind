@@ -21,10 +21,7 @@
 //! RFC 0008 §10 specifies process-per-test as the normative isolation model
 //! for correctness. Phase B deviates intentionally: MIND test functions are
 //! currently evaluated by the Rust `eval` interpreter, which runs in the same
-//! address space. Spawning a child `mindc` process per test would require a
-//! stable `--test-fn=<name>` execution mode that is not yet wired into the
-//! interpreter pipeline. The in-process route with `std::panic::catch_unwind`
-//! is correct for the interpreter layer because:
+//! address space. The in-process route with `std::panic::catch_unwind` is right there because:
 //!
 //! 1. The interpreter does not mutate global static state across test calls.
 //! 2. Heap allocations from one test do not affect subsequent tests through the
@@ -52,6 +49,8 @@ use std::time::{Duration, Instant};
 use crate::ast::Node;
 use crate::parser;
 
+#[cfg(feature = "cross-module-imports")]
+pub(crate) mod by_name;
 mod imports;
 mod runner;
 #[cfg(any(feature = "cross-module-imports", feature = "std-surface"))]

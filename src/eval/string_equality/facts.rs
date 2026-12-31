@@ -67,8 +67,9 @@ pub(super) enum Fact {
     /// A value of a type parameter that the calls give two enums. It is refused as [`Fact::Mixed`]
     /// is, but for `==` and `!=` with a value of one enum: its variant is that one or it is not.
     Enums,
-    /// A value that has one type on one path and another type on another one, no string.
-    Mixed,
+    /// A value that has one type on one path and another type on another one, no string: the names
+    /// of the records among them.
+    Mixed(BTreeSet<String>),
     /// An expression that produces no value (`return`, `break`, `continue`).
     Never,
     /// A value whose type the pass did not establish: it may be a string,
@@ -124,7 +125,7 @@ pub(super) fn fact_class(fact: &Fact) -> Class {
         | Fact::Vec(_)
         | Fact::Pointer(_)
         | Fact::Enums
-        | Fact::Mixed
+        | Fact::Mixed(_)
         | Fact::NotStr(_)
         | Fact::Never => Class::NotStr,
     }
@@ -184,7 +185,7 @@ pub(super) fn join(a: Fact, b: Fact) -> Fact {
         (Fact::NotStr(_), address) | (address, Fact::NotStr(_)) if !is_record(&address) => {
             match address {
                 Fact::Enum(..) if path => address,
-                Fact::Enum(..) if plain(&address).is_none() => Fact::Mixed,
+                Fact::Enum(..) if plain(&address).is_none() => Fact::Mixed(BTreeSet::new()),
                 _ => Fact::NUMBER,
             }
         }
@@ -207,8 +208,7 @@ pub(super) fn tuple_parts(fact: Fact, n: usize) -> Vec<Fact> {
     }
 }
 
-/// One name in scope: the fact of its value and, for a local binding, where
-/// it is bound.
+/// One name in scope: the fact of its value and, for a local binding, where it is bound.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Bound {
     pub(super) fact: Fact,
@@ -282,8 +282,7 @@ pub(super) enum Ret {
     /// No declared result type and no visible body (an imported
     /// declaration): the result may be anything.
     Invisible,
-    /// The body returns a string through a non-string result type, or with no
-    /// result type.
+    /// The body returns a string through a non-string result type, or with no result type.
     Stored(Box<Ret>),
 }
 
@@ -297,8 +296,7 @@ impl Ret {
     }
 }
 
-/// Function name → declared parameter types (`None` when two declarations
-/// disagree).
+/// Function name → declared parameter types (`None` when two declarations disagree).
 pub(super) type Fns = BTreeMap<String, Option<Vec<TypeAnn>>>;
 
 /// Declarations visible to the comparisons of one module, collected once.
@@ -308,8 +306,7 @@ pub(super) struct Decls {
     pub(super) returns: BTreeMap<String, Option<Ret>>,
     /// Function → its name with its module in front.
     owners: BTreeMap<String, String>,
-    /// Local function → declared parameter types; `None` when two
-    /// declarations disagree.
+    /// Local function → declared parameter types; `None` when two declarations disagree.
     pub(super) params: BTreeMap<String, Option<Vec<TypeAnn>>>,
     /// Extern function → declared parameter types ([`Self::opaque`] knows every callee whose body
     /// this module does not analyse).
@@ -329,9 +326,8 @@ pub(super) struct Decls {
     pub(super) impls: BTreeSet<String>,
     /// The project functions whose own module refuses something in them, and its code.
     pub(super) project_refusing: std::sync::Arc<BTreeMap<String, &'static str>>,
-    /// The fact of each `const` the modules of the project build declare,
-    /// for a name this module reads but does not declare (see
-    /// [`super::project`]).
+    /// The fact of each `const` the modules of the project build declare, for a name this module
+    /// reads but does not declare (see [`super::project`]).
     pub(super) project_consts: std::sync::Arc<BTreeMap<String, Fact>>,
     /// The span of each `lib.K` -> `lib`: the parser folds it to the name `K`.
     pub(super) qualifiers: BTreeMap<(usize, usize), String>,
@@ -346,6 +342,8 @@ pub(super) struct Decls {
     closures: BTreeSet<String>,
     /// Values at a place of another type (see [`super::borders`]), by their span.
     pub(super) misplaced: std::cell::RefCell<BTreeMap<(usize, usize), super::Refused>>,
+    /// Records of another layout (see `elements::element_reads`).
+    pub(super) records: super::elements::element_reads::Records,
     /// The numbers beside a float whose place may be a float (`kinds::two_kinds`).
     pub(super) beside_floats: std::cell::RefCell<super::kinds::two_kinds::BesideFloats>,
     /// The nodes that are the address of a load, a store or a free (see [`super::borders`]).
@@ -362,9 +360,8 @@ pub(super) struct Decls {
     pub(super) kept: std::cell::RefCell<BTreeSet<(String, bool)>>,
     /// The numbers of the variants in patterns for an integer (see [`super::written_numbers`]).
     pub(super) pattern_numbers: std::cell::RefCell<super::written_numbers::Numbers>,
-    /// Every function the interpreter's merged module defines, by source
-    /// name (empty for a build): a method on a string desugars to the
-    /// `string_<method>` call only where one runs.
+    /// Every function the interpreter's merged module defines, by source name (empty for a build):
+    /// a method on a string desugars to the `string_<method>` call only where one runs.
     pub(super) supplied: Rc<BTreeSet<String>>,
     pub(super) structs: BTreeMap<String, Option<Vec<(String, TypeAnn)>>>,
     /// `Some`, `Ok` and `Err` where the module sees a function of that name (see [`Self::sum_fns`]).
@@ -432,6 +429,7 @@ impl Decls {
             constants: constants::Constants::of(module),
             closures: closures::environments(module),
             misplaced: Default::default(),
+            records: Default::default(),
             beside_floats: Default::default(),
             unfit: Default::default(),
             sure_numbers: Default::default(),
@@ -687,6 +685,9 @@ impl Decls {
         shape: Option<Fact>,
     ) {
         let at = site(name);
+        if !declared {
+            self.note_first(at, &fact);
+        }
         let fact = self.local_fact(at, fact, declared).settled();
         let shape = shape.map(|says| self.unplaced(at, says));
         let site = Some((at, declared));
@@ -706,10 +707,7 @@ impl Decls {
         match self.contradicted.locals.get(&site) {
             None => fact,
             Some(_) if declared && fact.num() != Num::Address => fact.maybe(),
-            // The type of its first 0 is that of a number; beside a `Vec` it is "no Vec".
-            Some(list) if is_vec(list) && self.contradicted.zero_starts.contains(&site) => {
-                list.clone()
-            }
+            Some(list) if self.takes_stores(site, &fact, list) => list.clone(),
             Some(assigned) => join(fact, assigned.clone()),
         }
     }
@@ -746,9 +744,8 @@ impl Decls {
             note_number_given(&mut env, others.as_ref());
             let fact = match (learned(&key), learned(&typed::enums(&key))) {
                 (None, None) => Fact::Any,
-                (None, Some(Fact::Mixed | Fact::NotStr(_))) | (Some(Fact::NotStr(_)), Some(_)) => {
-                    Fact::Enums
-                }
+                (None, Some(Fact::Mixed(_) | Fact::NotStr(_)))
+                | (Some(Fact::NotStr(_)), Some(_)) => Fact::Enums,
                 (Some(one), None) | (None, Some(one)) => one,
                 (Some(record), Some(plain)) => join(record, plain),
             };

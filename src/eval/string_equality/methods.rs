@@ -191,6 +191,7 @@ impl Decls {
         env: &Env,
         out: &mut Contradicted,
     ) {
+        self.note_store(function, args, env, out);
         let declared = std_method::declared(function);
         let types = declared.as_ref().map(|(params, _)| params.as_slice());
         if self.hands_over_str(types, args, env) {

@@ -54,17 +54,17 @@ pub(crate) struct Callees {
     enum_text: bool,
     /// Does it see any type `String` of the program? A text has the word `string` then.
     own_text: bool,
-    /// The functions that `eval::desugar_traits` made of the `impl` blocks of the module, and those
-    /// of the other files that have the name of a function of std.
+    /// The functions of the `impl` blocks of the module, and those of other files named as in std.
     impls: BTreeSet<String>,
     /// Each function of the module, with the field that it gives back as it is
     /// (`fn p_len(p: P) -> i64 { return p.len; }`).
     reads: BTreeMap<String, Option<String>>,
     /// The C functions that a bare call reaches. They have no signature in the IR.
     foreign: BTreeMap<String, Callee>,
-    /// Set for the receiver table of `call_arity`: it also reads the type that a `let` names
-    /// and the type of a string literal. The table of the lowering does not.
+    /// Set for the table of `call_arity`: it reads the type that a `let` names and that of a text.
     pub(super) written: bool,
+    /// Set for the table of what release 0.10.8 knew.
+    pub(super) before: bool,
 }
 
 thread_local! {

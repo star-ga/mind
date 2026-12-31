@@ -135,7 +135,7 @@ impl Decls {
     /// Note a value with `fact` that a function of std or raw memory takes as an integer.
     pub(super) fn note_kept(&self, fact: &Fact) {
         match fact {
-            Fact::Unknown | Fact::Any | Fact::Enums | Fact::Mixed => self.keep(UNSEEN, false),
+            Fact::Unknown | Fact::Any | Fact::Enums | Fact::Mixed(_) => self.keep(UNSEEN, false),
             Fact::Sum(some, other, _) => [some, other].iter().for_each(|of| self.note_kept(of)),
             Fact::Tuple(parts, _) => parts.iter().for_each(|of| self.note_kept(of)),
             fact => {

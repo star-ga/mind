@@ -20,18 +20,16 @@
 //! function with no declared result type that returns a string is recorded
 //! the same way.
 //!
-//! A value that may be a string (one whose type the pass did not establish
-//! included) handed to a callee whose body this module does not analyse (an
-//! imported or std function, an extern, an intrinsic), through a parameter
-//! not declared `string`, may be kept there and given back as an integer:
-//! `vec_push(v, "abc")` and `vec_get(v, 0)`, `__mind_store_i64(p, s)` and
-//! `__mind_load_i64(p)`. Such a store is recorded by the record types the
-//! callee's declaration names (or as a raw store when it names none), and
-//! the integer result of a later call to such a callee whose declaration
-//! names one of those record types (or, after a raw store, any opaque
-//! callee) is maybe a string. Of the intrinsics only `__mind_store_i64`
-//! keeps a handle whole, and only `__mind_load_i64` gives one back, from raw
-//! memory or from a collection's storage (`vec_addr(v)`).
+//! A value that may be a string (one whose type the pass did not establish included) handed to a
+//! callee whose body this module does not analyse (an imported or std function, an extern, an
+//! intrinsic), through a parameter not declared `string`, may be kept there and given back as an
+//! integer: `vec_push(v, "abc")` and `vec_get(v, 0)`, `__mind_store_i64(p, s)` and
+//! `__mind_load_i64(p)`. Such a store is recorded by the record types the callee's declaration
+//! names (or as a raw store when it names none), and the integer result of a later call to such a
+//! callee whose declaration names one of those record types (or, after a raw store, any opaque
+//! callee) is maybe a string. Of the intrinsics only `__mind_store_i64` keeps a handle whole, and
+//! only `__mind_load_i64` gives one back, from raw memory or from a collection's storage
+//! (`vec_addr(v)`).
 
 use std::rc::Rc;
 
@@ -141,7 +139,7 @@ impl Decls {
         let Some((site, declared)) = bound.site else {
             return;
         };
-        let mut assigned = later_value(bound, self.value_fact(value, env));
+        let mut assigned = later_value(bound, value, self.value_fact(value, env));
         if bound.fact.is_read_back() && assigned.by() != bound.fact.by() {
             out.mixed.insert(site);
         }
@@ -149,6 +147,9 @@ impl Decls {
             let text = "a record, and this is an address in one: give it a name of its own";
             // The name keeps its type: the next walk refuses the same store.
             return self.misplace(Some((text.to_string(), false)), value.span());
+        }
+        if !declared {
+            self.judge_second(site, (value, &assigned), env);
         }
         let contradicts = declared && self.slot_contradiction(&bound.fact, value, env);
         // An `i64` with an address in it may get another number: it is no address then.
@@ -169,7 +170,7 @@ impl Decls {
             // `a = Ok(2)` on `Some(1)` and `a = &x` on a number change only what `==` does not see.
             let told = address || after.tells_more_than(&bound.fact);
             let other = after != bound.fact || told && !after.is_exactly(&bound.fact);
-            if other || assigned.is_read_back() {
+            if other || assigned.is_read_back() || self.is_first_store(site, &bound.fact, value) {
                 out.add_local(site, assigned);
             }
         }
@@ -213,9 +214,8 @@ impl Decls {
         }
     }
 
-    /// Record `value` (with fact `fact`) returned from `owner`. With no
-    /// declared result type, a returned string makes the result one on some
-    /// path.
+    /// Record `value` (with fact `fact`) returned from `owner`. With no declared result type, a
+    /// returned string makes the result one on some path.
     pub(super) fn return_flow(
         &self,
         owner: &str,
@@ -351,6 +351,7 @@ impl Decls {
             }
             return;
         }
+        self.stores_unseen(receiver, method, args, env);
         // The function of std, also where the program has a function of its name.
         let std = self.std_beside_own(receiver, &receiver_fact, method, env);
         let of_method = || self.flow_callee(receiver, &receiver_fact, method, args, env);
@@ -410,8 +411,7 @@ impl Decls {
         }
     }
 
-    /// Record the fields of a struct literal, or of a struct variant's
-    /// literal.
+    /// Record the fields of a struct literal, or of a struct variant's literal.
     fn struct_flows(
         &self,
         name: &str,

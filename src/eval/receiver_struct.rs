@@ -7,6 +7,7 @@
 
 use super::super::{ScopeMap, struct_key_for};
 use crate::ast::{Literal, Node, TypeAnn};
+use crate::eval::struct_resolver::release_0108;
 use crate::ir::IRModule;
 
 /// The key of the struct that `receiver` is a value of; `None` when it is no known struct.
@@ -37,6 +38,7 @@ pub(in crate::eval::lower) fn receiver_struct_type(
         Node::FieldAccess {
             receiver, field, ..
         } => of_type(field_type(receiver, field)?),
+        Node::IndexAccess { .. } if release_0108::is_on() => None,
         Node::IndexAccess { receiver, .. } => match &**receiver {
             Node::Lit(Literal::Ident(v), _) => known(struct_env.get(&format!("__elem__{v}"))?),
             Node::FieldAccess {
@@ -49,6 +51,16 @@ pub(in crate::eval::lower) fn receiver_struct_type(
         },
         _ => None,
     }
+}
+
+/// The same for a field that the table of receivers does not know: release 0.10.8 asked the table
+/// alone.
+pub(in crate::eval::lower) fn by_names(
+    receiver: &Node,
+    ir: &IRModule,
+    struct_env: &ScopeMap<String>,
+) -> Option<String> {
+    (!release_0108::is_on()).then(|| receiver_struct_type(receiver, ir, struct_env))?
 }
 
 /// Is `receiver` a plain name without a value here? A `let` outside of a function is seen by none,

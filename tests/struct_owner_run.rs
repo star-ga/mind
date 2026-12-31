@@ -20,6 +20,7 @@ mod unseen_operators;
 use common::project_parity::{
     Modules, Outcome, assert_both, assert_build, build_outcome, can_build,
 };
+use unseen_names::warned;
 
 /// A struct of the program with the name of a private struct of std, in another field order.
 #[test]
@@ -316,13 +317,18 @@ fn a_record_that_the_module_of_the_type_does_not_see_is_not_read() {
         let ka = format!("{imports}{TYPES}");
         let modules: Modules = &[("ka", &ka), ("kb", KB), ("kc", KC), ("kd", kd), ("kz", KZ)];
         for (name, read) in READS {
-            // A place with a type of the reader takes no `kc.P`, whatever `ka` imports.
-            let own = matches!(name, "typed" | "handed");
+            // A place with a type of the reader takes no `kc.P`, whatever `ka` imports. For the own
+            // record of the reader that is a warning, as in 0.10.8.
             for (of, head) in [("own", OWN), ("kb", "import kb;\n")] {
+                let own = matches!(name, "typed" | "handed");
                 let gx = "fn gx(p: P) -> i64 { return p.x; }\n";
                 let main =
                     format!("import ka;\nimport kz;\n{head}{gx}fn score() -> i64 {{ {read} }}\n");
                 let stem = format!("unseen_{of}_{name}_{}", imports.len());
+                if own && sees && of == "own" {
+                    warned(&stem, &main, modules, 2);
+                    continue;
+                }
                 match build_outcome(&stem, &main, modules) {
                     Outcome::Score(1) if sees && !own => {}
                     Outcome::Score(2) if sees && name == "store" => {}

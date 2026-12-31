@@ -9,17 +9,23 @@
 use crate::ast::{Module, Node, TypeAnn};
 use crate::eval::lower::extract_const_i64;
 use crate::eval::narrow_scan::module_mentions_vec;
+use crate::eval::struct_resolver::release_0108;
 use crate::eval::type_aliases::each_part;
 use crate::eval::type_names::each_type;
 
-/// `ty` with each `Vec<T>` in it, at any depth, as `array<T>`. `Vec` alone is the record.
+/// `ty` with each `Vec<T>` in it, at any depth, as `array<T>`. `Vec` alone is the record, and a list
+/// of records stays a `Vec` where the lowering knows what release 0.10.8 knew.
 pub(crate) fn listed(ty: &TypeAnn) -> TypeAnn {
     let name = |name: String| if name == "Vec" { "array".into() } else { name };
     match each_part(ty.clone(), &|part| listed(&part)) {
-        TypeAnn::Generic { name: of, args } if args.len() == 1 => TypeAnn::Generic {
-            name: name(of),
-            args,
-        },
+        TypeAnn::Generic { name: of, args }
+            if args.len() == 1 && (!release_0108::is_on() || release_0108::is_plain(&args[0])) =>
+        {
+            TypeAnn::Generic {
+                name: name(of),
+                args,
+            }
+        }
         TypeAnn::RawPtr { mutable, pointee } => TypeAnn::RawPtr {
             mutable,
             pointee: Box::new(listed(&pointee)),

@@ -18,6 +18,7 @@ use crate::ast::{Literal, Node};
 pub(super) use crate::eval::truth::written;
 
 use super::facts::{Decls, Env, Fact};
+use super::flows::STORE_METHODS;
 use super::kinds::Num;
 use super::slots::stores_nothing;
 use super::sums::Variant;
@@ -25,10 +26,12 @@ use super::sums::Variant;
 mod certain;
 mod clash;
 mod declared;
+pub(super) mod element_reads;
 mod followed;
 mod layout_class;
 mod names;
 mod number_ways;
+pub(super) mod open_lists;
 mod other;
 mod printed;
 mod same_layout;
@@ -39,6 +42,7 @@ pub(super) mod unseen;
 
 use clash::{A_NUMBER, A_STRING};
 use declared::Read;
+pub(super) use same_layout::holds_record;
 use type_names::Judge;
 
 /// Does `node` put a value into a list, a set or a map, where the kind of the value is judged?
@@ -46,7 +50,7 @@ use type_names::Judge;
 pub(super) fn is_store(node: &Node) -> bool {
     let number = |n: &Node| matches!(n, Node::Lit(Literal::Int(_) | Literal::Float(_), _));
     match node {
-        Node::MethodCall { method, .. } => super::flows::STORE_METHODS.contains(&method.as_str()),
+        Node::MethodCall { method, .. } => STORE_METHODS.contains(&method.as_str()),
         Node::Call { callee, .. } => {
             let name = callee.rsplit(['.', ':']).next();
             matches!(name, Some("vec_push" | "vec_set" | "map_insert"))
@@ -146,6 +150,7 @@ impl Decls {
     /// [`Self::place`], after the entries of a literal that stands at a list, a set or a map.
     pub(super) fn place_stored(&self, declared: &Fact, fact: &Fact, value: &Node, env: &Env) {
         self.note_list(fact);
+        self.note_untyped(declared, fact);
         if !self.refuses_entries(declared, value, env) {
             self.place(declared, fact, value, env);
         }
@@ -165,10 +170,10 @@ impl Decls {
         let (element, keyed) = match of {
             Fact::Elems(element, _) | Fact::Vec(element) => (element, None),
             Fact::Map(element, keyed) => (element, Some(&keyed.0)),
-            _ => return false,
+            _ => return self.refuses_untyped_store(receiver, None, value, env),
         };
         let Some(sure) = self.written_type(receiver, env) else {
-            return self.refuses_other_record(element, value, env);
+            return self.refuses_untyped_store(receiver, Some(element), value, env);
         };
         let judge = || {
             let key = keyed.zip(key);
@@ -181,13 +186,23 @@ impl Decls {
             });
             self.refuses_element(element, value, env) || key
         };
+        // `u = []` leaves no type of an element in the fact of `u`.
+        let unseen =
+            || !holds_record(element) && self.refuses_untyped_store(receiver, None, value, env);
         if sure {
-            return judge();
+            return judge() || unseen();
         }
         self.only_warns(|| {
             judge();
         });
-        false
+        unseen()
+    }
+
+    /// [`Self::refuses_store`] by `method`, for a name that holds no collection by its fact.
+    pub(super) fn stores_unseen(&self, receiver: &Node, method: &str, args: &[Node], env: &Env) {
+        if let (true, Some(value)) = (STORE_METHODS.contains(&method), args.last()) {
+            self.refuses_untyped_store(receiver, None, value, env);
+        }
     }
 
     /// Judge `value` as an entry of a collection whose entries are `want`; `true` when refused.

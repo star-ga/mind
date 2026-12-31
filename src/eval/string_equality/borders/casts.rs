@@ -39,6 +39,9 @@ impl Decls {
             }
         }
         let to = self.fact_in(ty, env);
+        if let Some(refused) = self.cast_record(&to, &from, span) {
+            return Some(refused);
+        }
         // An `i64` may hold the address of a struct; a number that the source gives is none.
         let given = self.constant(expr, env).is_some_and(|number| number != 0);
         if matches!(to, Fact::Record(_)) && from.is_number() && given {
@@ -47,7 +50,7 @@ impl Decls {
         // The address of a record is a number of 64 bits: `(p as i64) + 8` is the one of a part.
         let address = match from {
             Fact::Record(_) => is_struct(&from),
-            _ => !matches!(from, Fact::Boxed(_) | Fact::Enums | Fact::Mixed),
+            _ => !matches!(from, Fact::Boxed(_) | Fact::Enums | Fact::Mixed(_)),
         };
         let holds = self.is_address(expr) || (address && to.num().is_wide());
         let whole = !holds && is_record(&from) && to.is_number();

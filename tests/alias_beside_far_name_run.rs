@@ -365,19 +365,17 @@ fn reads(items: &str, body: &str) -> String {
 /// The name behind an alias is one of the file that writes the alias, however long the chain is: the
 /// build and `mindc test` read that record, and neither says a word about another layout.
 ///
-/// Mutants: `Registry::target_for` that gives the target as it is written, or none for `lb.S`, and
-/// `Registry::far_end` that finds nothing.
+/// Mutants: `Registry::target_for` with the written target or none, `Registry::far_end` with nothing.
 #[test]
 fn a_record_behind_an_alias_is_the_one_of_the_file_that_names_it() {
     let read = "return if s.a > 5 { 42 } else { 1 };";
     let two = [("la", LA), ("lb", LB)];
     let both = "import la;\nimport lb;\n";
-    let own = "import lb;\nstruct S { a: i64 }\n";
     let rows = [
         ("chain", both, "la.H"),
         ("record", both, "la.D"),
         ("one", both, "lb.A"),
-        ("own", own, "lb.A"),
+        ("own", "import lb;\nstruct S { a: i64 }\n", "lb.A"),
     ];
     for (name, items, ty) in rows {
         let row = format!("behind_alias_{name}");
@@ -389,13 +387,12 @@ fn a_record_behind_an_alias_is_the_one_of_the_file_that_names_it() {
     // The only `S` of the program, behind an alias of a second file.
     let la = "import lb;\npub type D = lb.S;\n";
     let main = reads(both, &format!("let s: la.D = lb.mk(); {read}"));
-    let files = [("la", la), ("lb", LB)];
-    gives("behind_alias_only", &main, &files, "42");
-    tested("behind_alias_only", &main, &files, 1);
+    gives("behind_alias_only", &main, &[("la", la), ("lb", LB)], "42");
+    tested("behind_alias_only", &main, &[("la", la), ("lb", LB)], 1);
 }
 
-/// The twin: a value that is of another record is refused where its field is read, and has its warning
-/// where nobody reads it, as without an alias.
+/// The twin: a value of another record is refused where its field is read, and has its warning where
+/// nobody reads it, or where only the sign differs: 0.10.8 gave 42 too, and 0.11 refuses it.
 #[test]
 fn a_record_of_another_file_is_no_record_of_this_one() {
     let main = |rest: &str| {
@@ -405,6 +402,9 @@ fn a_record_of_another_file_is_no_record_of_this_one() {
     let files = [("la", LA), ("lb", LB)];
     let said = "expected the type `la.S` here, and this is the type `lb.S`";
     let read = main("if s.a > 5 { 1 } else { 42 }");
-    refused("other_record_read", &read, &files, "E2001", said);
+    warned("other_record_read", &read, &files, "narrowing", said);
+    let one = "struct S { a: i64 }\nstruct T { a: f64 }\n";
+    let one = reads(one, "let s: S = T { a: 0.5 }; return s.a;");
+    refused("own_record_read", &one, &[], "E2001", "the type `S`");
     warned("other_record", &main("42"), &files, "narrowing", said);
 }

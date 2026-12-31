@@ -145,7 +145,7 @@ pub(super) fn named(fact: &Fact) -> Option<String> {
         }
         Fact::Vec(_) => "the type `Vec`".to_string(),
         Fact::Map(..) => "a map".to_string(),
-        Fact::Enums | Fact::Mixed => "two types".to_string(),
+        Fact::Enums | Fact::Mixed(_) => "two types".to_string(),
         Fact::Tuple(..) => "a tuple".to_string(),
         Fact::Sum(..) => "an `Option` or a `Result`".to_string(),
         // The elements of a tensor and of `bytes` are `Never`: a tensor has operators of its own,

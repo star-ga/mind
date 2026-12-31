@@ -17,7 +17,9 @@
 
 mod common;
 
-use common::project_parity::{Modules, assert_both, assert_build, assert_wrong_program, check};
+use common::project_parity::{
+    Modules, assert_both, assert_build, assert_wrong_layout, assert_wrong_program, check,
+};
 use common::{require_mindc, scratch_dir};
 use std::process::Command;
 
@@ -128,7 +130,12 @@ fn a_place_of_a_record_type_takes_only_that_record() {
                 assert_build(&name, &source, &[], 42);
                 continue;
             }
-            assert_wrong_program(&name, &source, &[], "E2001");
+            match (*value, *place) {
+                ("record", "value_of_a_map" | "function_in_a_function") | ("text", _) => {
+                    assert_wrong_program(&name, &source, &[], "E2001")
+                }
+                _ => assert_wrong_layout(&name, &source, &[], 42),
+            }
         }
         let twin = program(decls, "let v: Twin = Twin { a: 40, b: 2 };", text);
         assert_later(&format!("border_{place}_twin_check"), &twin, &[]);
@@ -182,7 +189,10 @@ fn a_result_of_a_record_type_is_that_record() {
                 assert_later(&stem, &program(bind), &[]);
                 continue;
             }
-            assert_wrong_program(&stem, &program(bind), &[], "E2001");
+            match *value {
+                "text" => assert_wrong_program(&stem, &program(bind), &[], "E2001"),
+                _ => assert_wrong_layout(&stem, &program(bind), &[], 42),
+            }
         }
         let right = program("let v: Grant = Grant { a: 40, b: 2 };");
         assert_both(&format!("border_result_{name}_right"), &right, &[], 42);

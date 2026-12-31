@@ -15,8 +15,16 @@
 ))]
 
 mod common;
+#[path = "records_in_a_list_run/far.rs"]
+mod far;
+#[path = "records_in_a_list_run/hidden.rs"]
+mod hidden;
+#[path = "records_in_a_list_run/open_lists.rs"]
+mod open_lists;
 
-use common::project_parity::{Modules, assert_build, assert_wrong_program, check};
+use common::project_parity::{
+    Modules, assert_build, assert_wrong_layout, assert_wrong_program, check,
+};
 
 /// `Bar` has the fields of `Foo` at other places, and `Same` has them at the same ones.
 const DECLS: &str = "struct Foo { a: i64, b: i64 }\nstruct Bar { b: i64, c: i64, a: i64 }\n\
@@ -105,16 +113,20 @@ fn assert_named(name: &str, program: &str, modules: Modules, types: [&str; 3]) {
     for ty in types {
         assert!(log.contains(ty), "{name}: {ty}\n{log}");
     }
-    assert_wrong_program(name, program, modules, "E2001");
+    // `mindc test` runs no map.
+    match program.contains("map<") {
+        true => assert_wrong_program(name, program, modules, "E2001"),
+        false => assert_wrong_layout(name, program, modules, 3),
+    }
 }
 
-/// The program builds to 3; `later`: with the warning.
-fn assert_right(name: &str, program: &str, modules: Modules, later: bool) {
+/// The program builds to `value`; `later`: with the warning.
+fn assert_right(name: &str, program: &str, modules: Modules, value: i64, later: bool) {
     let (status, log) = check(&format!("{name}_check"), program, modules);
     assert_eq!(status, 0, "{name}:\n{log}");
     let warned = log.contains("refused from 0.11 on");
     assert_eq!(warned, later, "{name}:\n{log}");
-    assert_build(name, program, modules, 3);
+    assert_build(name, program, modules, value);
 }
 
 #[test]
@@ -135,7 +147,7 @@ fn a_holder_of_the_record_or_of_one_with_its_layout_builds() {
             for (record, later) in [("Foo", false), ("Same", true)] {
                 let name = format!("held_{}_{place}_{record}", holder.0);
                 let right = program(holder, (decls, body), record);
-                assert_right(&name, &right, &[], later);
+                assert_right(&name, &right, &[], 3, later);
             }
         }
     }
@@ -151,7 +163,7 @@ fn a_result_and_a_store_take_only_that_record() {
         )
     };
     assert_named("held_result", &result("Bar"), &[], ["Foo", "Bar", ".a`"]);
-    assert_right("held_result_right", &result("Foo"), &[], false);
+    assert_right("held_result_right", &result("Foo"), &[], 3, false);
     for (name, store) in [
         ("push", "v.push(LIT); let r: Foo = v[1]; return r.a;"),
         ("store", "v[0] = LIT; let r: Foo = v[0]; return r.a;"),
@@ -168,7 +180,7 @@ fn a_result_and_a_store_take_only_that_record() {
             &[],
             ["Foo", "Bar", ".a`"],
         );
-        assert_right(&format!("held_{name}_right"), &store("Foo"), &[], false);
+        assert_right(&format!("held_{name}_right"), &store("Foo"), &[], 3, false);
     }
     let insert = |record: &str| {
         format!(
@@ -178,7 +190,7 @@ fn a_result_and_a_store_take_only_that_record() {
         )
     };
     assert_named("held_insert", &insert("Bar"), &[], ["Foo", "Bar", ".a`"]);
-    assert_right("held_insert_right", &insert("Foo"), &[], false);
+    assert_right("held_insert_right", &insert("Foo"), &[], 3, false);
 }
 
 /// The type and an alias of it come from another module.
@@ -210,6 +222,7 @@ fn a_holder_of_another_record_is_refused_through_a_module() {
             &format!("held_far_{name}_right"),
             &program(right),
             BASE,
+            3,
             false,
         );
     }

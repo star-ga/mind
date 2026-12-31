@@ -15,9 +15,7 @@ use std::slice::from_ref;
 
 use crate::ast::{Node, TypeAnn};
 
-use super::super::RefusedKind;
 pub(super) use super::super::addresses::may_be_text;
-use super::super::borders::refused;
 use super::super::facts::{CLOSURE_RECORD, Decls, Env, Fact};
 use super::super::kinds::{Family, Num, SCALAR_NAMES};
 use super::super::members::is_store;
@@ -165,10 +163,9 @@ impl Decls {
         false
     }
 
-    /// How a value with `found` is read as one of the declared type `want`, by the names of the
-    /// records in it, their layout and the element type of a list. Two records with one layout are
-    /// read rightly and are two types: [`Read::Warned`].
-    fn other_type(&self, want: &Fact, found: &Fact, judge: Judge) -> Read {
+    /// How a value with `found` is read as one of the type `want`, by the names and the layout of the
+    /// records in it and by the elements of a list. Two records of one layout are [`Read::Warned`].
+    pub(super) fn other_type(&self, want: &Fact, found: &Fact, judge: Judge) -> Read {
         let unit = matches!(found, Fact::Tuple(parts, _) if parts.is_empty());
         if is_open(found) || found.is_elsewhere() || unit || may_be_text(want, found) {
             return Read::Right;
@@ -177,6 +174,8 @@ impl Decls {
         let element = |a: &Fact, b: &Fact| self.other_element(a, b);
         match (want, found) {
             (Fact::Record(name), _) if name.starts_with(CLOSURE_RECORD) => Read::Right,
+            (Fact::Record(_) | Fact::Tuple(..), Fact::Mixed(ways)) => self.each_way(want, ways),
+            (Fact::Mixed(ways), Fact::Record(_)) => self.some_way(ways, found),
             // A literal of a record that nothing declares has a refusal of its own.
             (Fact::Record(a), Fact::Record(b)) if is_unseen(b) => match is_unseen(a) {
                 true => Read::Right,
@@ -185,10 +184,7 @@ impl Decls {
             (Fact::Record(a), Fact::Record(b)) => {
                 let known = self.knows_struct(b) || b.starts_with(CLOSURE_RECORD);
                 match known && !self.one_record(a, b) {
-                    true if self.other_field(a, b).is_some() => match self.mixes_up(a, b) {
-                        true => Read::Wrong,
-                        false => OTHER_LAYOUT,
-                    },
+                    true if self.other_field(a, b).is_some() => OTHER_LAYOUT,
                     true => Read::Warned,
                     false => Read::Right,
                 }
@@ -268,14 +264,14 @@ impl Decls {
                 named(other).max(element(a, b)).max(element(e, g))
             }
             (Fact::Pointer(_), _) | (_, Fact::Pointer(_)) => Read::Right,
-            (Fact::Enums | Fact::Mixed, _) => Read::Right,
+            (Fact::Enums | Fact::Mixed(_), _) => Read::Right,
             (Fact::NotStr(_), _) if matches!(want.num(), Num::Open) => Read::Right,
             (_, Fact::NotStr(_)) if matches!(found.num(), Num::Open | Num::Literal(..)) => {
                 Read::Right
             }
             _ if list(want) && list(found) => self.other_type(want, found, Judge::Names),
             (Fact::Record(_), Fact::Record(_)) => self.other_type(want, found, Judge::Names),
-            (Fact::Tuple(..), Fact::Record(_)) => {
+            (Fact::Tuple(..), Fact::Record(_)) | (Fact::Record(_), Fact::Mixed(_)) => {
                 self.other_type(want, found, Judge::Names).max(Read::Warned)
             }
             (Fact::Str(_), _) | (_, Fact::Str(_)) => Read::Wrong,
@@ -307,7 +303,8 @@ impl Decls {
         env: &Env,
         judge: Judge,
     ) -> Read {
-        let mixed = matches!(found, Fact::Mixed | Fact::Enums | Fact::MaybeStr);
+        let mixed = matches!(found, Fact::Mixed(_) | Fact::Enums | Fact::MaybeStr)
+            || self.is_unknown(want, (value, found), env);
         let mut read = self.other_type(want, found, judge);
         if matches!(value, Node::MethodCall { method, .. } if is_store(method)) {
             // A function may end with `v.push(1)` whatever result it declares: a call can drop it.
@@ -388,15 +385,10 @@ impl Decls {
             }
             _ => Read::Right,
         };
-        if inner != Read::Right || mixed {
+        if inner != Read::Right || read == Read::Right || mixed && !found.is_some_record() {
             return inner;
         }
-        let kind = match read {
-            Read::Wrong => RefusedKind::Type,
-            _ => RefusedKind::TypeLater,
-        };
-        let at = inside(value).span();
-        self.report(refused(kind, at, self.other_text(want, found)));
+        self.report_type(read, inside(value).span(), (want, found));
         read
     }
 }

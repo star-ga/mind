@@ -276,7 +276,7 @@ pub(super) fn contradicts(declared: &Fact, value: &Fact) -> bool {
         (_, value) if value.is_elsewhere() => false,
         // A record is no string, whatever is stored there.
         (Fact::Record(_) | Fact::Boxed(_) | Fact::Enum(..), _) => false,
-        (Fact::Vec(_) | Fact::Pointer(_) | Fact::Enums | Fact::Mixed, _) => false,
+        (Fact::Vec(_) | Fact::Pointer(_) | Fact::Enums | Fact::Mixed(_), _) => false,
         (Fact::Str(_), value) => *value != Fact::STR,
         (Fact::Elems(d, _), Fact::Elems(v, _)) | (Fact::Map(d, _), Fact::Map(v, _)) => {
             contradicts(d, v)
@@ -312,7 +312,7 @@ pub(super) fn is_record(fact: &Fact) -> bool {
             | Fact::Sum(..)
             | Fact::Map(..)
             | Fact::Enums
-            | Fact::Mixed
+            | Fact::Mixed(_)
     ) || matches!(fact, Fact::Elems(element, _) if **element != Fact::Never)
 }
 

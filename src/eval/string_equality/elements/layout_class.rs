@@ -52,7 +52,7 @@ fn class(fact: &Fact) -> Option<Layout> {
         Fact::Enum(..) => Layout::Plain,
         Fact::Elems(_, _) | Fact::Vec(_) => Layout::List,
         Fact::Map(..) => Layout::Map,
-        Fact::Unknown | Fact::Any | Fact::MaybeStr | Fact::Mixed | Fact::Enums | Fact::Never => {
+        Fact::Unknown | Fact::Any | Fact::MaybeStr | Fact::Mixed(_) | Fact::Enums | Fact::Never => {
             return None;
         }
     })

@@ -5,8 +5,10 @@
 //! A bare type name with several meanings in the program, where one of them is an alias or an enum,
 //! or comes through a `pub import`: each module reads its own meaning, or the read is refused.
 
-use super::unseen_names::row;
-use crate::common::project_parity::{Modules, Outcome, build_outcome, can_build};
+use super::unseen_names::{row, warned};
+use crate::common::project_parity::{
+    Modules, Outcome, assert_unread_element, build_outcome, can_build,
+};
 
 const OWN: &str = "struct P { x: i64, y: i64 }\nfn gx(p: P) -> i64 { return p.x; }\n";
 
@@ -78,6 +80,18 @@ fn an_alias_that_a_module_does_not_see_is_not_the_record_of_the_reader() {
                 let main = format!("import ka;\nimport kz;\n{OWN}fn score() -> i64 {{ {read} }}\n");
                 let modules: Modules = &[("ka", &ka), ("kc", &kc), ("kd", KD), ("kz", KZ)];
                 let stem = format!("alias_{of}_{seen}_{place}");
+                match (seen, place) {
+                    ("unseen", _) => {}
+                    (_, "argument") => {
+                        warned(&stem, &main, modules, 20);
+                        continue;
+                    }
+                    (_, "push") => {
+                        assert_unread_element(&stem, &main, modules, Some(10));
+                        continue;
+                    }
+                    _ => {}
+                }
                 let (want, says) = match seen {
                     "unseen" => (None, UNSEEN),
                     _ => (right, &[][..]),

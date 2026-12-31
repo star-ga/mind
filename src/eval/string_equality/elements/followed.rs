@@ -698,10 +698,9 @@ impl Decls {
 
     /// Refuse each warned record of `runs`, the statements of the module, that surely loses a value.
     pub(in super::super) fn settle_followed(&self, runs: &[&[Node]]) {
-        let later = |kind| matches!(kind, RefusedKind::ReadAs(false) | RefusedKind::TypeLater);
         let warned: BTreeSet<At> = {
             let all = self.misplaced.borrow();
-            let warned = all.iter().filter(|(_, found)| later(found.kind));
+            let warned = all.iter().filter(|(_, found)| self.may_lose(found.kind));
             warned.map(|(at, _)| *at).collect()
         };
         if warned.is_empty() {

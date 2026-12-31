@@ -161,6 +161,8 @@ pub(super) struct Summary {
     /// The fact of each `const` the project's modules declare (see
     /// [`const_facts`]).
     pub(super) consts: Arc<BTreeMap<String, Fact>>,
+    /// Do the modules put a record at the place of one of another layout (`apart_bits`)?
+    pub(super) apart: u8,
 }
 
 thread_local! {
@@ -195,13 +197,11 @@ pub(super) struct ScopeGuard {
     _scope: Option<(Guard, ResolvedImportsGuard)>,
 }
 
-/// Install the module table and import resolution the active project's own
-/// check reads, while none is installed: `mindc test` analyses its merged
-/// module on a worker thread that has the project registry and the entry's
-/// module path but no module table, so without them an imported function's
-/// declaration (`cm_all_imported_fn_signatures`) and an import's target
-/// (`related_modules`) would be missing and the test would decide another
-/// analysis than the build of the same modules.
+/// Install the module table and import resolution the active project's own check reads, while none
+/// is installed: `mindc test` analyses its merged module on a worker thread that has the project
+/// registry and the entry's module path but no module table, so without them an imported function's
+/// declaration (`cm_all_imported_fn_signatures`) and an import's target (`related_modules`) would be
+/// missing and the test would decide another analysis than the build of the same modules.
 pub(super) fn install_scope() -> ScopeGuard {
     let installed = crate::project::active_module_table::with(|table| table.is_some());
     let scope = (!installed)
@@ -233,12 +233,9 @@ pub(super) fn current() -> Option<Arc<Summary>> {
 }
 
 impl Summary {
-    /// The slots module `path` starts its analysis from: every shared slot,
-    /// and the element facts of the modules it can exchange a collection
-    /// with.
-    ///
-    /// A module the summary does not know gets every module's element facts
-    /// (fail closed).
+    /// The slots module `path` starts its analysis from: every shared slot, and the element facts
+    /// of the modules it can exchange a collection with. A module the summary does not know gets
+    /// every module's element facts (fail closed).
     pub(super) fn seed(&self, path: &str) -> Contradicted {
         let mut seed = self.slots.clone();
         let of = |other: &String| self.related.are(path, other).unwrap_or(true);
@@ -271,11 +268,13 @@ fn compute(modules: &[(String, Shared)], std_consts: &BTreeSet<String>) -> Summa
         related: related_modules(modules),
         refusing: Arc::default(),
         consts: Arc::new(const_facts(modules, std_consts, &unseeded, &Arc::default())),
+        apart: 0,
     };
     // shortcut: every round walks every module again, so a chain of stores through N modules
     // costs N rounds. Upgrade to a per-module worklist if a project ever needs many.
     loop {
         let mut grew = false;
+        summary.apart = 0;
         let mut refusing = BTreeMap::new();
         let mut walked = Vec::with_capacity(modules.len());
         for (path, module) in modules {
@@ -287,6 +286,7 @@ fn compute(modules: &[(String, Shared)], std_consts: &BTreeSet<String>) -> Summa
             let (_, _, mut refused, decls, own) =
                 super::walk::fixpoint_with_elements(decls, &ordinals, &runs);
             crate::certain_address::soften(module, &mut refused);
+            summary.apart |= decls.apart_bits();
             for refused in refused.into_iter().filter(|r| !r.warns()) {
                 let code = super::refusal_code(&refused);
                 let name = refused.function.into_iter();

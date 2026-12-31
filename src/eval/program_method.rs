@@ -13,7 +13,9 @@ use crate::ast::{self, Literal, TypeAnn};
 use crate::eval::callees;
 use crate::eval::lower::seen_store::collection;
 use crate::eval::materialization::MaterializationRefusal;
+use crate::eval::slice_abi::ARRAY_VEC_SENTINEL;
 use crate::eval::string_record::std_method;
+use crate::eval::struct_resolver::release_0108;
 use crate::eval::type_aliases::resolve_active;
 use crate::ir::{IRModule, Instr, ValueId};
 use crate::test::std_import_fns::std_link_set as link_set;
@@ -139,10 +141,12 @@ pub(super) fn text_or_own(
     Some(ir.fresh())
 }
 
-/// Is there no function `name`, of a method of a list with the arguments `args`, in std, in this file
-/// or in another one? The call has no way to the linker then.
-pub(super) fn is_missing(name: &str, args: &[ast::Node], span: ast::Span) -> bool {
-    !callees::names_fn(name, span)
+/// Is there no function `name`, of a method of the type `of` with the arguments `args`, in std, in
+/// this file or in another one? The call has no way to the linker then. Asked for a list and for a
+/// record of another module (`kc.Q`).
+pub(super) fn is_missing(of: &str, name: &str, args: &[ast::Node], span: ast::Span) -> bool {
+    (of == ARRAY_VEC_SENTINEL || of.contains('.'))
+        && !callees::names_fn(name, span)
         && !callees::program_has(name, args.len() + 1)
         && !callees::reaches_std(name)
         && !link_set::runtime_stands_first(name)
@@ -250,6 +254,13 @@ pub(super) fn foreach_element_sentinel(
     if let ast::Node::Lit(Literal::Ident(v), _) = collection {
         if let Some(elem) = struct_env.get(&format!("__elem__{v}")) {
             return Some(elem.clone());
+        }
+    }
+    if let ast::Node::FieldAccess { span, .. } = collection {
+        // Release 0.10.8 asked for the record by the whole name of it.
+        let unknown = |of: &String| release_0108::is_on() && !ir.struct_defs.contains_key(of);
+        if receiver_types.get(span).is_some_and(unknown) {
+            return None;
         }
     }
     match field_access_scalar_ty(collection, ir, struct_env, receiver_types)? {
