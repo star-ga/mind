@@ -6,11 +6,14 @@
 
 use std::collections::BTreeSet;
 
-use super::{ResolvedImportMap, bare_module_visible, collision_targets, std_in_sight};
+use super::{
+    ADMITTED_IMPORTS, ResolvedImportMap, bare_module_visible, collision_targets, std_in_sight,
+};
 use crate::project::link_names::{hides_private, meant};
 use crate::project::module_table::{ExportedFn, ModuleTable, members::functions_imported};
 use crate::project::program_names::{is_variant, std_answers};
 use crate::test::std_import_fns::std_link_set::{AMBIENT_STD, LATE_RUNTIME_FNS};
+use crate::type_checker::resolve::compiler_answers;
 
 /// `Ok(x)` and the other variants of the language stay what they are beside a function of that name
 /// in a file that `owner` does not import: take each candidate out that is no declaration of
@@ -88,9 +91,42 @@ pub(super) fn drop_private(
             && (AMBIENT_STD.contains(&module) || std_in_sight(module))
     };
     let of_std = || candidates.iter().any(|(module, _)| of_std(module));
-    if hides_private(name, std_in_sight) || given() || of_std() || std_answers(name) {
+    let answered = || hides_private(name, std_in_sight) || std_answers(name);
+    if answered() || given() || of_std() || built_in_of_several(table, owner, name) {
         candidates.retain(|(module, _)| shown(module) || owner == Some(*module) || item(module));
     }
+}
+
+/// Does the file under check import the program module `module`, or `name` of it? A check of several
+/// files has no map of the imports.
+fn imported_by_file(module: &str, name: &str) -> bool {
+    let is = |path: &String| {
+        let path = path.trim_start_matches("crate.");
+        let of_item = path
+            .strip_suffix(name)
+            .and_then(|path| path.strip_suffix('.'));
+        let of = of_item.unwrap_or(path);
+        let front = module.strip_suffix(of);
+        front.is_some_and(|front| front.is_empty() || front.ends_with('.'))
+    };
+    ADMITTED_IMPORTS.with(|cell| cell.borrow().0.iter().any(is))
+}
+
+/// Do several files of the program have the function `name`, each without `pub`, and the compiler
+/// one too? No call in `owner` means one of them, so a bare call means the built-in. One such
+/// function alone keeps its calls, as in 0.10.8, and so does the one that `owner` imports alone.
+pub(crate) fn built_in_of_several(table: &ModuleTable, owner: Option<&str>, name: &str) -> bool {
+    let all = || table.exported_fn_candidate_refs(name).into_iter();
+    let of_program = || all().filter(|(module, _)| !module.starts_with("std."));
+    let imported = || {
+        let targets = collision_targets(owner).unwrap_or_default();
+        let is = |module: &str| targets.contains(module) || imported_by_file(module, name);
+        of_program().filter(|(module, _)| is(module)).count()
+    };
+    compiler_answers(name)
+        && of_program().nth(1).is_some()
+        && of_program().all(|(module, _)| table.is_unshown(module, name))
+        && imported() != 1
 }
 
 /// In a file that is no std module, a bare name of a function of the program means that one and

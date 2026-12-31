@@ -75,7 +75,7 @@ use super::qualified_imports::{call as qcall, current_symbol as cse, value as qv
 use crate::ast::{Literal, Module, Node, Pattern, Span};
 
 pub(super) mod bare_variants;
-pub(crate) use bare_variants::{is_builtin_fn, is_fn_without_import};
+pub(crate) use bare_variants::{compiler_answers, is_builtin_fn, is_fn_without_import};
 pub(super) mod closure_names;
 mod fn_values;
 pub(crate) mod io_calls;

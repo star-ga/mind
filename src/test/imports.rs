@@ -27,6 +27,8 @@ use crate::ast::Node;
 use crate::eval::EvalBindingKind;
 use crate::eval::EvalBindings;
 #[cfg(feature = "cross-module-imports")]
+use crate::project::program_names::{outside_of, outside_of_file};
+#[cfg(feature = "cross-module-imports")]
 use file_checks::check_file;
 
 #[cfg(feature = "cross-module-imports")]
@@ -131,6 +133,15 @@ fn bind_import_refs(
     Ok(())
 }
 
+/// The run holds the imported files, so it would take a built-in where an MLIR build takes a function.
+#[cfg(feature = "cross-module-imports")]
+const TEST_RUN: &str = "the test run";
+
+#[cfg(feature = "cross-module-imports")]
+fn outside_here(words: Option<String>) -> Option<String> {
+    words.map(|words| format!("error[test]: {words} (scope.private_function_name)"))
+}
+
 /// Capture the same manifest-bounded import closure used by `check` and native
 /// builds. Declarations retain an internal lexical owner, while import
 /// references are bound by `(owner file, source span)` to the exact captured
@@ -153,7 +164,8 @@ pub(super) fn prepare_eval_support(path: &Path, source: &str) -> EvalSupport {
 
     match discovery {
         Discovery::SingleTranslationUnit => EvalSupport {
-            setup_error: check_file(path, source),
+            setup_error: check_file(path, source)
+                .or_else(|| outside_here(outside_of_file(path, source, TEST_RUN))),
             ..EvalSupport::default()
         },
         Discovery::MissingProject(imports) => EvalSupport {
@@ -208,7 +220,10 @@ pub(super) fn prepare_eval_support(path: &Path, source: &str) -> EvalSupport {
                         };
                     }
                 };
-                if let Some(refused) = check_file(captured.path(), captured.source()) {
+                let refused = check_file(captured.path(), captured.source());
+                if let Some(refused) =
+                    refused.or_else(|| outside_here(outside_of(captured, TEST_RUN)))
+                {
                     return EvalSupport {
                         setup_error: Some(refused),
                         ..EvalSupport::default()

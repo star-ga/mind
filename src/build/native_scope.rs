@@ -210,6 +210,10 @@ pub fn resolve_native_sources(
             if let Some(tree) = crate::parser::one_parse::parse(text) {
                 refuse_unknown_std_import(entry, &tree.1, |_| false)?;
             }
+            use crate::project::program_names::outside_of_file;
+            if let Some(words) = outside_of_file(entry, text, "the native image") {
+                return refuse("scope.private_function_name", words);
+            }
             Ok((
                 NativeSourceSet::SingleFile {
                     path: entry.to_path_buf(),

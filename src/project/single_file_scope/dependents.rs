@@ -19,7 +19,7 @@
 //! A package is read one time, and its files share their tables where they are the same
 //! (`super::tables`).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
@@ -36,6 +36,13 @@ use super::{
     local_import_segments, source_set, tables::Kept,
 };
 
+/// The installed scope that a check of one file has.
+pub struct OwnScope {
+    _installed: ProjectTableGuard,
+    /// A project holds the file together with those beside it.
+    pub of_package: bool,
+}
+
 /// The packages of one run, by root, each read one time. `None` for one that a check of a file
 /// refuses, for example for its `Mind.lock`.
 #[derive(Default)]
@@ -43,20 +50,28 @@ pub struct Dependents(BTreeMap<PathBuf, Option<Package>>);
 
 impl Dependents {
     /// Install the scope that a check of `path` alone has. `None` when there is no such scope: the
-    /// findings of the caller stay.
-    pub fn own_scope(&mut self, path: &Path, source: &str) -> Option<ProjectTableGuard> {
+    /// findings of the caller stay. With no project a file is a program of its own when it imports no
+    /// file, and a function of the file beside it means nothing in it.
+    pub fn own_scope(&mut self, path: &Path, source: &str) -> Option<OwnScope> {
+        let alone = || install_for_check(&[(path.to_path_buf(), source.to_string())]).ok();
         let dir = path.parent().unwrap_or_else(|| Path::new("."));
         let root = build_lock::governing_root(|| find_project_root_for_file_checked(dir));
-        let package = self
-            .0
-            .entry(root.ok()??)
-            .or_insert_with_key(|root| Package::read(root).ok())
-            .as_ref()?;
-        let file = path.canonicalize().ok()?;
-        match package.member(&file, source) {
-            Some(own) => Some(package.scope(own).ok()?.install_with_names()),
-            None => install_for_check(&[(path.to_path_buf(), source.to_string())]).ok(),
-        }
+        let package = root.ok().flatten().and_then(|root| {
+            let read = |root: &PathBuf| Package::read(root).ok();
+            self.0.entry(root).or_insert_with_key(read).as_ref()
+        });
+        let installed = match package {
+            Some(package) => match package.member(&path.canonicalize().ok()?, source) {
+                Some(own) => package.scope(own).ok()?.install_with_names(),
+                None => alone()?,
+            },
+            None if imports_nothing(path, source) => alone()?,
+            None => return None,
+        };
+        Some(OwnScope {
+            _installed: installed,
+            of_package: package.is_some(),
+        })
     }
 }
 
@@ -64,6 +79,34 @@ impl Dependents {
 /// beside it, as in a build of the project; alone it sees none of them.
 pub fn imports_nothing(path: &Path, source: &str) -> bool {
     local_import_segments(&one_read::source(path, source).parsed.imports).is_empty()
+}
+
+/// The scope of the project that holds `path`, a file that imports no file, where another file of
+/// the project writes a function with one of `names`. A test run of such a file asks for no project
+/// else, and without such a function nothing is parsed here.
+pub(crate) fn project_beside(
+    path: &Path,
+    source: &str,
+    names: &BTreeSet<&str>,
+) -> Option<ProjectScope> {
+    let dir = path.parent().unwrap_or_else(|| Path::new("."));
+    let root = build_lock::governing_root(|| find_project_root_for_file_checked(dir)).ok()??;
+    let root = canonical_project_root(&root).ok()?;
+    let own = path.canonicalize().ok()?;
+    let (files, ..) = source_set(&root, DEFAULT_TARGET_BLOCK, None).ok()?;
+    let writes = |file: &PathBuf| {
+        let text = std::fs::read_to_string(file).unwrap_or_default();
+        names
+            .iter()
+            .any(|name| text.contains(&format!("fn {name}")))
+    };
+    if !files.iter().any(|file| *file != own && writes(file)) {
+        return None;
+    }
+    let package = Package::read(&root).ok()?;
+    let mut sources = package.sources.iter();
+    let own = sources.find(|file| file.path == own && *file.source == *source)?;
+    package.scope(own).ok()
 }
 
 struct Package {

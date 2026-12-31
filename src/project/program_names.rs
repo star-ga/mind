@@ -10,10 +10,17 @@
 pub(crate) mod late_std;
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
 
 use crate::ast::{Module, Node};
-use crate::project::stdlib::{IMPLICIT_STD_MODULES, bundled_module_ast};
+use crate::project::active_module_table as table;
+use crate::project::free_names;
+use crate::project::single_file_scope::CapturedSource;
+use crate::project::single_file_scope::dependents::project_beside;
+use crate::project::stdlib::{IMPLICIT_STD_MODULES, bundled_module_ast, given_on::with_given};
 use crate::test::std_import_fns::std_link_set::{AMBIENT_STD, runtime_stands_first};
+use crate::type_checker::nerve_walk::walk;
+use crate::type_checker::resolve::compiler_answers;
 use crate::type_checker::resolve::std_names::declares_fn_without_import;
 
 /// The functions of one module: name and `pub`, or listed by its `export { ... }`.
@@ -76,6 +83,106 @@ fn asks_for_import(name: &str) -> bool {
 fn declares_pub(module: &str, name: &str) -> bool {
     let ast = bundled_module_ast(module);
     ast.is_some_and(|ast| functions(ast).get(name) == Some(&true))
+}
+
+/// The bare names that `module` calls, without a closure of the name.
+pub(crate) fn called(module: &Module) -> BTreeSet<&str> {
+    let mut out = BTreeSet::new();
+    for item in &module.items {
+        walk(item, &mut |node| {
+            if let Node::Call { callee, .. } = node {
+                out.insert(callee.as_str());
+            }
+        });
+    }
+    let free = free_names(module);
+    out.retain(|name| free.contains(&(None, name)));
+    out
+}
+
+/// The functions that the std modules among `imports`, the paths of a file, give to it.
+pub(crate) fn given_by_imports(imports: &[String]) -> BTreeSet<String> {
+    // `use std.vec.vec_free` names a function of the module before its last word.
+    let front = |path: &String| path.rsplit_once('.').map(|(front, _)| front.to_string());
+    let paths = imports
+        .iter()
+        .flat_map(|path| front(path).into_iter().chain([path.clone()]));
+    let modules = with_given(paths);
+    let asts = modules
+        .iter()
+        .filter_map(|module| bundled_module_ast(module));
+    let all = asts.flat_map(functions).filter(|(_, public)| *public);
+    all.map(|(name, _)| name).collect()
+}
+
+/// The one other file of the program with a function on the built-in `name`, when `caller` sees none
+/// of that name. An MLIR build of the project holds each file and gives the call to that function, as
+/// 0.10.8 did; a native image and a test run hold the imported files and would run the built-in. Of
+/// several such files none is meant (`built_in_of_several`), `print` is always the built-in, and a
+/// file with a `main` is a program of its own: no build takes the project with both.
+pub(crate) fn outside(caller: &str, name: &str) -> Option<String> {
+    if name == "print" || !compiler_answers(name) {
+        return None;
+    }
+    let owner = table::with(|t| {
+        let t = t?;
+        let all = t.exported_fn_candidate_refs(name).into_iter();
+        let of_program = all
+            .map(|(module, _)| module)
+            .filter(|m| !m.starts_with("std."));
+        let mut owners: BTreeSet<&str> = of_program.collect();
+        let owner = owners.pop_first().filter(|_| owners.is_empty())?;
+        let mains = t.exported_fn_candidate_refs("main");
+        let program = mains.iter().any(|(module, _)| *module == owner);
+        (!program).then(|| owner.to_string())
+    })?;
+    let seen = table::lookup_visible_fn_owned(Some(caller), name);
+    let of_program = seen.is_some_and(|(of, _)| of.is_none_or(|of| !of.starts_with("std.")));
+    // Each route takes the function of a std module that the file imports. The table of a build has
+    // no such module on every route.
+    let of_std = || given_by_imports(&table::file_imports()).contains(name);
+    (owner != caller && !of_program && !of_std()).then_some(owner)
+}
+
+/// The words of a refusal by [`outside`] for the first such call of `file`, under the scope of its
+/// project. `holder` does not hold the other file.
+pub(crate) fn outside_of(file: &CapturedSource, holder: &str) -> Option<String> {
+    let (caller, module) = (file.module_path(), file.module());
+    let _owner = crate::qualified_enums::ModuleGuard::install(caller);
+    let _file = table::FileScopeGuard::install(module);
+    let mut own = BTreeSet::new();
+    crate::number_fns::declared(&module.items, &mut own);
+    let mut names = called(module).into_iter();
+    names.find_map(|name| {
+        let owner = outside(caller, name).filter(|_| !own.contains(name))?;
+        Some(outside_words(caller, name, &owner, holder))
+    })
+}
+
+/// [`outside_of`] for a file with no import: such a file asks for its project only here.
+pub(crate) fn outside_of_file(path: &Path, source: &str, holder: &str) -> Option<String> {
+    let module = crate::parser::parse(source).ok()?;
+    let mut names = called(&module);
+    names.retain(|name| *name != "print" && compiler_answers(name));
+    if names.is_empty() {
+        return None;
+    }
+    let scope = project_beside(path, source, &names)?;
+    let _scope = scope.install();
+    let mut linked = scope.linked_sources();
+    linked.find_map(|file| outside_of(file, holder))
+}
+
+/// Why `holder` refuses such a call, and the way out.
+pub(crate) fn outside_words(caller: &str, name: &str, owner: &str, holder: &str) -> String {
+    let short = |module: &str| module.trim_start_matches("crate.").to_string();
+    let (caller, owner) = (short(caller), short(owner));
+    format!(
+        "module `{caller}` calls `{name}`, and that means the function `{name}` of `{owner}`, which \
+         it does not import: {holder} does not hold that file. Write `import {owner};` and `pub` \
+         before the function, or give the function of `{owner}` another name for the `{name}` of the \
+         language"
+    )
 }
 
 /// Is `name` a variant of the `Option` or the `Result` of the language?

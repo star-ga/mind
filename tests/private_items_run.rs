@@ -10,7 +10,9 @@
 //! `owned_consts::keep_given` that keeps all; `imported_alias` for each type;
 //! `resolve_typecheck_imports` without the item; `private_items::check` that returns at once;
 //! `asked` that is not kept (the second call); `open_for_check` that opens nothing; the enum of a
-//! variant that is asked for as a call; `kept_by_all` that gives one of several files.
+//! variant that is asked for as a call; `kept_by_all` that gives one of several files;
+//! `built_in_of_several` that is always false, in `bare_select` and in `unmeant_fns`;
+//! `program_names::outside` that is always empty.
 
 #![cfg(all(
     unix,
@@ -20,7 +22,7 @@
 ))]
 
 mod common;
-use common::name_rows::{Files, both, gives, refused, tested, warned};
+use common::name_rows::{Files, both, gives, lacks, refused, said, tested, warned};
 
 fn main_of(imports: &str, body: &str) -> String {
     format!("{imports}fn main() -> i64 {{ {body} return 0; }}\n")
@@ -351,13 +353,17 @@ fn a_use_of_a_type_is_no_use_of_a_function_with_its_name() {
     // The twins: a private type and a private function that another file uses keep the warning.
     let own = "type W = i64;\nstruct V { x: i64 }\nfn w(x: i64) -> i64 { return x; }\npub fn g() -> i64 { return 0; }\n";
     for (row, body, said) in [
-        ("private_alias", "let x: W = 3; print(x);", "`W` of `a`"),
         (
-            "private_record",
+            "beside_private_alias",
+            "let x: W = 3; print(x);",
+            "`W` of `a`",
+        ),
+        (
+            "beside_private_record",
             "let v = V { x: 3 }; print(v.x);",
             "`V` of `a`",
         ),
-        ("private_function", "print(w(3));", "`w` of `a`"),
+        ("beside_private_function", "print(w(3));", "`w` of `a`"),
     ] {
         let main = main_of("import a;\n", body);
         gives(row, &main, &[("a", own)], "3");
@@ -516,4 +522,97 @@ fn a_function_without_pub_in_two_files_takes_no_call() {
         "E2003",
         said,
     );
+}
+
+/// Two files with an equal function of a built-in name: the call of a third one is the built-in in
+/// both back ends. The check, the selection and the linkage asked three questions, and the MLIR
+/// build called a symbol that both files gave out.
+#[test]
+fn a_built_in_beside_two_equal_functions_without_pub_is_the_built_in() {
+    for (name, params, call, want) in [
+        ("max", "a: i64, b: i64", "max(9, 2)", "9 3"),
+        ("min", "a: i64, b: i64", "min(9, 2)", "2 3"),
+        ("abs", "a: i64", "abs(0 - 4)", "4 3"),
+    ] {
+        let own = |n: i64| {
+            format!(
+                "fn {name}({params}) -> i64 {{ return 1000; }}\n\
+                 pub fn k{n}() -> i64 {{ return {n}; }}\n"
+            )
+        };
+        let (a, b) = (own(1), own(2));
+        let main = main_of("", &format!("print({call}); print(3);"));
+        let row = format!("built_in_{name}");
+        gives(&row, &main, &[("a", &a), ("b", &b)], want);
+    }
+}
+
+/// A file that imports one of the two files alone means the function of that one, as in 0.10.8: the
+/// check names it, and the native image has its value. The MLIR build refuses the call by name.
+#[test]
+fn an_import_of_one_file_alone_names_its_function() {
+    let own = |n: i64| format!("fn max(a: i64, b: i64) -> i64 {{ return {n}; }}\n");
+    let (a, b) = (own(1000), own(7));
+    let files: Files = &[("a", &a), ("b", &b)];
+    let main = main_of("import a;\n", "print(max(9, 2));");
+    let row = "built_in_import_of_one";
+    warned(row, &main, files, "private_item", "`max` of `a`");
+    let [_, (_, mlir), (_, native)] = said(row, &main, files);
+    assert!(mlir.contains("E2003"), "{mlir}");
+    let exe = common::scratch_dir("name_rows")
+        .join(row)
+        .join("native.bin");
+    let ran = std::process::Command::new(exe).output();
+    let ran = ran.unwrap_or_else(|e| panic!("{e}\n{native}"));
+    assert_eq!(String::from_utf8_lossy(&ran.stdout).trim(), "1000");
+}
+
+/// One other file has a function of a built-in name and nobody imports it: the type check and the MLIR
+/// build mean that function, and a native image does not hold its file. It ran the built-in there, so
+/// one program gave two values. The native build refuses the call by name.
+#[test]
+fn a_built_in_beside_one_function_that_nobody_imports_is_refused_by_native() {
+    let key = "scope.private_function_name";
+    for (name, params, call, want) in [
+        ("max", "a: i64, b: i64", "max(9, 2)", "9"),
+        ("min", "a: i64, b: i64", "min(9, 2)", "2"),
+        ("abs", "a: i64", "abs(0 - 4)", "4"),
+        ("pow", "a: i64, b: i64", "pow(2, 3)", "8"),
+        ("gcd", "a: i64, b: i64", "gcd(9, 6)", "3"),
+    ] {
+        let main = main_of("", &format!("print({call});"));
+        for shown in ["", "pub "] {
+            let one = format!("{shown}fn {name}({params}) -> i64 {{ return 1000; }}\n");
+            let row = format!("left_out_{name}_{}", shown.trim());
+            lacks(&row, &main, &[("n1", &one)], "1000", key);
+        }
+        // The control: the file beside it has a function of another name.
+        let other = "pub fn other(a: i64) -> i64 { return a; }\n";
+        let row = format!("left_out_{name}_control");
+        both(&row, &main, &[("n1", other)], want);
+    }
+}
+
+/// The file imports a std module that has the function: every route takes that one, whatever a file
+/// has that nobody imports.
+#[test]
+fn a_function_of_an_imported_std_module_is_no_function_of_a_file_beside_it() {
+    for (name, params, value, call, want) in [
+        ("floor", "p0: i64", "i64", "floor(2.5)", "2"),
+        ("pow", "a: f64, b: f64", "f64", "pow(2.0, 3.0)", "8"),
+    ] {
+        for shown in ["", "pub "] {
+            let number = if value == "f64" { "1000.0" } else { "1000" };
+            let one = format!("{shown}fn {name}({params}) -> {value} {{ return {number}; }}\n");
+            let main = main_of("import std.detmath;\n", &format!("print({call} as i64);"));
+            let row = format!("std_seen_{name}_{}", shown.trim());
+            gives(&row, &main, &[("n1", &one)], want);
+            let [_, _, (_, native)] = said(&row, &main, &[("n1", &one)]);
+            assert!(!native.contains("scope.private_function_name"), "{native}");
+            let test = format!(
+                "import std.detmath;\n#[test]\nfn t() {{ assert({call} as i64 == {want}); }}\n"
+            );
+            tested(&format!("{row}_test"), &test, &[("n1", &one)], 1);
+        }
+    }
 }
