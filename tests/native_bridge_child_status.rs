@@ -699,3 +699,27 @@ fn real_seed_artifact_is_the_compilers_stdout_byte_for_byte() {
     );
     assert_eq!(native_bridge_support::run(&bridged), 42);
 }
+
+/// A compiler that ends with success and leaves out the end of its image, behind the note. Before the
+/// length test, mindc wrote that file and said success.
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+#[test]
+fn an_image_without_its_end_is_not_written() {
+    let p = return42_project("no_end");
+    let seed = repo_path("examples/mindc_mind/testdata/selfhost_loop/stage1.elf");
+    let whole = build_with(&p, &seed);
+    assert_eq!(whole.code, 0, "{}", whole.stderr);
+    let len = whole.artifact.expect("an image").len();
+    for (name, keep) in [("all", len), ("one", len - 1), ("half", len / 2)] {
+        let body = format!("#!/bin/sh\n'{}' | head -c {keep}\n", seed.display());
+        let run = build_with(&p, &fixture_compiler(&p, name, &body));
+        let short = run.stderr.contains("non-ELF/short artifact");
+        let written = run.artifact.is_some();
+        let want = if keep == len {
+            (0, false, true)
+        } else {
+            (1, true, false)
+        };
+        assert_eq!((run.code, short, written), want, "{name}: {}", run.stderr);
+    }
+}

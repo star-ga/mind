@@ -598,8 +598,9 @@ fn build_natively(paths: &[String], out_path: &str, req: &NativeRequest, governe
     };
     let mut elf_bytes = outcome::finish_compiler_run(run, Some(program))
         .unwrap_or_else(|code| reach.leave(code, req.verbose));
-    // A real static ELF (magic + ET_EXEC), never an empty/garbage artifact.
-    if elf_bytes.len() < 256 || &elf_bytes[0..4] != b"\x7fELF" {
+    // A real static ELF with its end, never an empty/garbage artifact.
+    let whole = crate::build::native_image::is_whole(&elf_bytes);
+    if elf_bytes.len() < 256 || &elf_bytes[0..4] != b"\x7fELF" || !whole {
         eprintln!(
             "error[backend-native]: compiler produced a non-ELF/short artifact ({} bytes); \
              refusing to write.",

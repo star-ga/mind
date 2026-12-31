@@ -235,6 +235,24 @@ pub fn compose_image_with_layout(
     }
 }
 
+/// Whether the file holds each byte that its program headers name. A compiler that was stopped and
+/// continued in its write can leave out the end and still end with success.
+pub fn is_whole(elf: &[u8]) -> bool {
+    let int = |at: usize, n: usize| {
+        let bytes = elf.get(at..at.checked_add(n)?)?;
+        Some(bytes.iter().rev().fold(0u64, |v, b| v << 8 | u64::from(*b)))
+    };
+    let segment_is_there = |phoff: u64, size: u64, i: u64| {
+        let ph = usize::try_from(i.checked_mul(size)?.checked_add(phoff)?).ok()?;
+        let end = int(ph.checked_add(8)?, 8)?.checked_add(int(ph.checked_add(32)?, 8)?)?;
+        Some(end <= elf.len() as u64)
+    };
+    let (Some(phoff), Some(size), Some(count)) = (int(32, 8), int(54, 2), int(56, 2)) else {
+        return false;
+    };
+    (0..count).all(|i| segment_is_there(phoff, size, i) == Some(true))
+}
+
 /// The (address, size) of the heap and the stack of a native image; `None` when
 /// the header table is malformed. The start code reserves both, and the header
 /// that marks the stack (PT_GNU_STACK) names them: p_paddr is the end of the
@@ -279,6 +297,39 @@ mod tests {
     fn layout_magic_matches_the_compiler_constant() {
         // nb_layout_magic() in examples/mindc_mind/main.mind.
         assert_eq!(LAYOUT_MAGIC, 97180662784477517);
+    }
+
+    /// An ELF of 1,000 bytes with a code segment and a note, and the note is not at its end.
+    fn image_of_two_segments() -> Vec<u8> {
+        let mut elf = vec![0u8; 1000];
+        let mut put = |at: usize, bytes: &[u8]| elf[at..at + bytes.len()].copy_from_slice(bytes);
+        put(32, &64u64.to_le_bytes());
+        put(54, &56u16.to_le_bytes());
+        put(56, &2u16.to_le_bytes());
+        for (ph, off, size) in [(64, 0u64, 1000u64), (120, 300, 52)] {
+            put(ph + 8, &off.to_le_bytes());
+            put(ph + 32, &size.to_le_bytes());
+        }
+        elf
+    }
+
+    #[test]
+    fn an_image_without_its_end_is_not_whole() {
+        let elf = image_of_two_segments();
+        assert!(is_whole(&elf));
+        assert!(is_whole(&[&elf[..], b"more"].concat()));
+        for len in [0, 40, 63, 100, 170, 352, 999] {
+            assert!(!is_whole(&elf[..len]), "{len} bytes of 1000");
+        }
+    }
+
+    #[test]
+    fn a_header_that_names_no_place_is_not_whole() {
+        for (at, bytes) in [(32, [0xff; 8]), (72, [0xff; 8]), (96, [0xff; 8])] {
+            let mut elf = image_of_two_segments();
+            elf[at..at + 8].copy_from_slice(&bytes);
+            assert!(!is_whole(&elf), "field at {at}");
+        }
     }
 
     #[test]
