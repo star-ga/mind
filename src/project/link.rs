@@ -62,6 +62,9 @@ struct LinkedUnit {
     open_names: Option<PathBuf>,
     #[cfg(all(feature = "cross-module-imports", feature = "mlir-build"))]
     names: Option<std::rc::Rc<super::link_names::LinkNames>>,
+    /// Finds `names` when the first question for them comes.
+    #[cfg(all(feature = "cross-module-imports", feature = "mlir-build"))]
+    late: Option<Box<dyn FnOnce()>>,
 }
 
 thread_local! {
@@ -95,9 +98,23 @@ pub(super) fn set_names(names: Option<std::rc::Rc<super::link_names::LinkNames>>
     });
 }
 
-/// The contested names of the open unit.
+/// Let `find` set the contested names of the open unit when the first question for them comes.
+#[cfg(all(feature = "cross-module-imports", feature = "mlir-build"))]
+pub(super) fn find_names_late(find: Box<dyn FnOnce()>) {
+    UNIT.with(|u| {
+        if let Some(unit) = u.borrow_mut().as_mut() {
+            unit.late = Some(find);
+        }
+    });
+}
+
+/// The contested names of the open unit. A question that comes while they are found gets none.
 #[cfg(all(feature = "cross-module-imports", feature = "mlir-build"))]
 pub(super) fn names() -> Option<std::rc::Rc<super::link_names::LinkNames>> {
+    let late = UNIT.with(|u| u.borrow_mut().as_mut()?.late.take());
+    if let Some(find) = late {
+        find();
+    }
     UNIT.with(|u| u.borrow().as_ref().and_then(|unit| unit.names.clone()))
 }
 

@@ -231,13 +231,14 @@ pub fn run_check(opts: &CheckOptions) -> i32 {
     };
 
     #[cfg(feature = "cross-module-imports")]
-    let shared = match crate::project::single_file_scope::install_for_check(&captured) {
-        Ok(guard) => guard,
-        Err(err) => {
-            let first = captured.first().map(|(path, _)| path.as_path());
-            return early_failure::report(opts.reporter, first, &err.to_string());
-        }
-    };
+    let shared =
+        match crate::project::single_file_scope::install_for_check(&captured, opts.run_typecheck) {
+            Ok(guard) => guard,
+            Err(err) => {
+                let first = captured.first().map(|(path, _)| path.as_path());
+                return early_failure::report(opts.reporter, first, &err.to_string());
+            }
+        };
 
     let found = check_files(&captured, &config, &registry, opts);
     #[cfg(feature = "cross-module-imports")]
@@ -327,10 +328,11 @@ fn run_check_fix(opts: &CheckOptions) -> i32 {
     };
 
     #[cfg(feature = "cross-module-imports")]
-    let shared = match crate::project::single_file_scope::install_for_check(&captured) {
-        Ok(guard) => guard,
-        Err(err) => return early_failure::human(&err.to_string()),
-    };
+    let shared =
+        match crate::project::single_file_scope::install_for_check(&captured, opts.run_typecheck) {
+            Ok(guard) => guard,
+            Err(err) => return early_failure::human(&err.to_string()),
+        };
 
     let (mut total_fixed_files, mut failed, mut converged) = (0usize, false, true);
 

@@ -212,9 +212,14 @@ impl ProjectScope {
     /// [`Self::install`] for a route that asks what a call means in the objects of a build
     /// (`link_names::open_for_check`).
     pub(crate) fn install_with_names(&self) -> ProjectTableGuard {
+        self.install_asked(true)
+    }
+
+    /// [`Self::install_with_names`]; not `asked` for types, the names wait for the first question.
+    fn install_asked(&self, asked: bool) -> ProjectTableGuard {
         let linked = self.linked_sources();
         let files = linked.map(|s| (s.module_path().to_string(), s.source()));
-        self.install().with_names(&files.collect::<Vec<_>>())
+        self.install().with_names(&files.collect::<Vec<_>>(), asked)
     }
 }
 
@@ -247,11 +252,12 @@ impl Drop for ConstsGuard {
     }
 }
 
-/// Install the correct table for source bytes already captured by `check`.
-pub fn install_for_check(files: &[(PathBuf, String)]) -> Result<ProjectTableGuard> {
+/// Install the correct table for source bytes already captured by `check`, which reads their `types`
+/// or not.
+pub fn install_for_check(files: &[(PathBuf, String)], types: bool) -> Result<ProjectTableGuard> {
     if files.len() == 1 {
         match discover_with_source(&files[0].0, DEFAULT_TARGET_BLOCK, &files[0].1)? {
-            Discovery::Project(scope) => return Ok(scope.install_with_names()),
+            Discovery::Project(scope) => return Ok(scope.install_asked(types)),
             Discovery::MissingProject(imports) => anyhow::bail!("{}", missing_project(&imports)),
             Discovery::SingleTranslationUnit => {}
         }
@@ -273,7 +279,7 @@ pub fn install_for_check(files: &[(PathBuf, String)]) -> Result<ProjectTableGuar
             Some((name.clone(), module.into()))
         })
         .collect();
-    Ok(install_parsed(parsed).with_names(&named))
+    Ok(install_parsed(parsed).with_names(&named, types))
 }
 
 /// Gives a file of a check of several `files` its module name while the guard lives. The scope of
@@ -308,8 +314,8 @@ pub struct ProjectTableGuard {
 }
 
 impl ProjectTableGuard {
-    fn with_names(mut self, files: &[(String, &str)]) -> Self {
-        self._names = super::link_names::open_for_check(files);
+    fn with_names(mut self, files: &[(String, &str)], asked: bool) -> Self {
+        self._names = super::link_names::open_for_check(files, asked);
         self
     }
 

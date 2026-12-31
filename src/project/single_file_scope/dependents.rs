@@ -53,7 +53,7 @@ impl Dependents {
     /// findings of the caller stay. With no project a file is a program of its own when it imports no
     /// file, and a function of the file beside it means nothing in it.
     pub fn own_scope(&mut self, path: &Path, source: &str) -> Option<OwnScope> {
-        let alone = || install_for_check(&[(path.to_path_buf(), source.to_string())]).ok();
+        let alone = || install_for_check(&[(path.to_path_buf(), source.to_string())], true).ok();
         let dir = path.parent().unwrap_or_else(|| Path::new("."));
         let root = build_lock::governing_root(|| find_project_root_for_file_checked(dir));
         let package = root.ok().flatten().and_then(|root| {

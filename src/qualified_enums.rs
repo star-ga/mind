@@ -524,6 +524,12 @@ impl ModuleGuard {
     pub(crate) fn install(path: impl Into<String>) -> Self {
         Self(CURRENT_MODULE.with(|cell| cell.borrow_mut().replace(path.into())))
     }
+
+    /// No module is read while it lives.
+    #[cfg(feature = "mlir-build")]
+    pub(crate) fn none() -> Self {
+        Self(CURRENT_MODULE.with(|cell| cell.borrow_mut().take()))
+    }
 }
 
 #[cfg(feature = "cross-module-imports")]

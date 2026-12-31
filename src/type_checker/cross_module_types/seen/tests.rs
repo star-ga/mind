@@ -23,7 +23,7 @@ type Files = Vec<(PathBuf, String)>;
 /// The findings of each file of a folder check, and how often the table was walked.
 fn check(files: &Files) -> (Vec<String>, usize) {
     ASKED.with(|asked| asked.set(0));
-    let _shared = install_for_check(files).expect("a folder");
+    let _shared = install_for_check(files, true).expect("a folder");
     let names = shared_names(files);
     let found = files.iter().map(|(path, source)| {
         let _name = names(path);

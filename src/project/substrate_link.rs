@@ -263,13 +263,19 @@ pub fn substrate_closure(source: &str) -> BTreeSet<&'static str> {
 pub(crate) fn closure_of<'a>(
     files: impl IntoIterator<Item = (String, &'a str)>,
 ) -> BTreeSet<&'static str> {
-    use crate::project::stdlib::{self, given_on};
-    let parse = |text: &str| crate::parser::parse(text).ok();
     let files = files.into_iter();
-    let trees = files.filter_map(|(path, text)| Some((path, parse(text)?)));
+    let trees = files.filter_map(|(path, text)| Some((path, crate::parser::parse(text).ok()?)));
     let trees: Vec<(String, crate::ast::Module)> = trees.collect();
-    let files: Vec<given_on::File> = trees.iter().map(|(path, m)| (path.clone(), m)).collect();
-    let mut open: Vec<String> = given_on::joined(&files, stdlib::declared_std_module)
+    let files: Vec<_> = trees.iter().map(|(path, m)| (path.clone(), m)).collect();
+    closure_of_trees(&files)
+}
+
+/// [`closure_of`] of files that are parsed.
+pub(crate) fn closure_of_trees(
+    files: &[crate::project::stdlib::given_on::File],
+) -> BTreeSet<&'static str> {
+    use crate::project::stdlib::{self, given_on};
+    let mut open: Vec<String> = given_on::joined(files, stdlib::declared_std_module)
         .into_iter()
         .collect();
     open.extend(files.iter().flat_map(|(_, m)| stdlib::std_import_roots(m)));
@@ -279,8 +285,8 @@ pub(crate) fn closure_of<'a>(
         let Some(module) = member.filter(|m| imported.insert(m)) else {
             continue;
         };
-        let source = stdlib::std_source(module).and_then(parse);
-        open.extend(source.iter().flat_map(given_on::plain));
+        let source = stdlib::bundled_module_ast(module);
+        open.extend(source.into_iter().flat_map(given_on::plain));
     }
     imported
 }
