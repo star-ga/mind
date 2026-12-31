@@ -24,7 +24,7 @@
 //! `src/eval/mod.rs` — non-feature builds construct
 //! the empty map for free and never enter this module.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use crate::ast::{Module, Node, Span};
 use crate::scope_map::ScopeMap;
@@ -35,6 +35,30 @@ pub(crate) mod release_0108;
 use super::callees::Callees;
 pub(super) use super::traits::calls::pattern_names;
 use inference::{infer_struct, unwrap_to_named, update_binding};
+
+/// The structs that a module can name: its own ones, and those of the program, which the registry
+/// has for all files. A list of them for each file would grow with the square of the program.
+struct Records(BTreeSet<String>);
+
+impl Records {
+    fn contains(&self, name: &str) -> bool {
+        self.0.contains(name) || of_program(name)
+    }
+}
+
+/// Is `name` a struct of the registry, with its `crate.` or without?
+#[cfg(feature = "std-surface")]
+fn of_program(name: &str) -> bool {
+    crate::ir::with_global_enums(|g| {
+        let has = |key: &str| g.structs.contains_key(key) || g.qualified_structs.contains_key(key);
+        has(name) || (!g.qualified_structs.is_empty() && has(&format!("crate.{name}")))
+    })
+}
+
+#[cfg(not(feature = "std-surface"))]
+fn of_program(_name: &str) -> bool {
+    false
+}
 
 /// Maps `(struct_name, field_name)` → the **struct-type name of that
 /// field**, for every struct field whose declared type names a known
@@ -106,7 +130,7 @@ fn table(module: &Module, more: Option<Vec<String>>, before: bool) -> FieldAcces
     // First pass — collect known struct names and per-field struct types
     // (for nested-access chaining).
     let written = more.is_some();
-    let mut struct_defs: Vec<String> = more.unwrap_or_default();
+    let mut struct_defs = Records(more.into_iter().flatten().collect());
     let mut field_types: FieldTypes = FieldTypes::new();
     let aliases = super::type_aliases::LocalTypeAliases::new(&module.items);
     let mut returns = Callees::of_module(module, &aliases);
@@ -122,7 +146,7 @@ fn table(module: &Module, more: Option<Vec<String>>, before: bool) -> FieldAcces
     }
     for item in &module.items {
         if let Node::StructDef { name, fields, .. } = item {
-            struct_defs.push(name.clone());
+            struct_defs.0.insert(name.clone());
             // Record `(struct, field) → inner-struct-name` for every
             // field whose declared type names a struct (peeling
             // `&T` / `&mut T` / `[T]` / `&[T]`). The "is this a real
@@ -144,20 +168,13 @@ fn table(module: &Module, more: Option<Vec<String>>, before: bool) -> FieldAcces
             }
         }
     }
-    // Cross-module struct names and field types: a consumer module that declares no struct
-    // reads a sibling's (`p: &Point`, `p.y`). The offsets are already in `ir.struct_defs`;
-    // here the resolver learns that the names are structs. The registry is empty outside a
-    // project, and a module's own `StructDef` wins on a name collision. The side table serves
-    // the field read, the accessor method and the field write of `lower.rs` alike.
+    // Cross-module field types: a consumer module that declares no struct reads a sibling's
+    // (`p: &Point`, `p.y`). The offsets are already in `ir.struct_defs`; [`Records`] knows that the
+    // names are structs. The registry is empty outside a project, and a module's own `StructDef`
+    // wins on a name collision. The side table serves the field read, the accessor method and the
+    // field write of `lower.rs` alike.
     #[cfg(feature = "std-surface")]
     crate::ir::with_global_enums(|g| {
-        for name in g.structs.keys().chain(g.qualified_structs.keys()) {
-            for key in std::iter::once(name.as_str()).chain(name.strip_prefix("crate.")) {
-                if !struct_defs.iter().any(|known| known == key) {
-                    struct_defs.push(key.to_string());
-                }
-            }
-        }
         // Seed cross-module `(struct, field) -> inner-struct-name` so a CHAINED
         // read `a.b.c` on sibling structs resolves: `infer_struct` walks
         // `a -> S`, `(S, b) -> Inner`, then `.c` resolves against `Inner`. The
@@ -226,7 +243,7 @@ fn table(module: &Module, more: Option<Vec<String>>, before: bool) -> FieldAcces
                     &mut types,
                 );
                 if let Some(t) = infer_struct(value, &var_to_struct, &returns, &field_types) {
-                    if struct_defs.iter().any(|s| s == &t) {
+                    if struct_defs.contains(&t) {
                         var_to_struct.insert(name.clone(), t);
                     }
                 }
@@ -280,11 +297,11 @@ fn record_binder(
     span: Span,
     name: &str,
     vars: &ScopeMap<String>,
-    struct_defs: &[String],
+    struct_defs: &Records,
     types: &mut FieldAccessTypes,
 ) {
     if let Some(owner) = vars.get(name) {
-        if struct_defs.iter().any(|known| known == owner) {
+        if struct_defs.contains(owner) {
             types.insert(span, owner.clone());
         }
     }
@@ -295,7 +312,7 @@ fn walk_stmt(
     stmt: &Node,
     fn_vars: &mut ScopeMap<String>,
     returns: &Callees,
-    struct_defs: &[String],
+    struct_defs: &Records,
     field_types: &FieldTypes,
     types: &mut FieldAccessTypes,
 ) {
@@ -345,7 +362,7 @@ fn walk_expr(
     expr: &Node,
     vars: &ScopeMap<String>,
     returns: &Callees,
-    struct_defs: &[String],
+    struct_defs: &Records,
     field_types: &FieldTypes,
     types: &mut FieldAccessTypes,
 ) {
@@ -355,7 +372,7 @@ fn walk_expr(
             // before we look up the outer one.
             walk_expr(receiver, vars, returns, struct_defs, field_types, types);
             if let Some(t) = infer_struct(receiver, vars, returns, field_types) {
-                if struct_defs.iter().any(|s| s == &t) {
+                if struct_defs.contains(&t) {
                     types.insert(*span, t);
                 }
             }
@@ -373,7 +390,7 @@ fn walk_expr(
             // The receiver's struct type stands at the call's own span too: the lowering
             // resolves an accessor without arguments (`s.len()`) to the load of `s.len`.
             if let Some(t) = infer_struct(receiver, vars, returns, field_types) {
-                if struct_defs.iter().any(|s| s == &t) {
+                if struct_defs.contains(&t) {
                     types.insert(*span, t);
                 }
             }
@@ -423,7 +440,7 @@ fn walk_expr(
         } => {
             walk_expr(receiver, vars, returns, struct_defs, field_types, types);
             if let Some(t) = infer_struct(receiver, vars, returns, field_types) {
-                if struct_defs.iter().any(|s| s == &t) {
+                if struct_defs.contains(&t) {
                     types.insert(*span, t);
                 }
             }

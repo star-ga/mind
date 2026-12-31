@@ -11,10 +11,9 @@
 
 use std::collections::BTreeSet;
 
-use super::reads::{drops, drops_in, target};
+use super::reads::{drops, drops_in, receivers, target};
 use super::{ends_with, functions, value_reads};
 use crate::ast::{FnDefData, Module, Node};
-use crate::eval::struct_resolver::build_field_access_types;
 use crate::type_checker::lowering_refusals::COLLECTION_MUTATORS;
 use crate::type_checker::nerve_walk;
 
@@ -64,7 +63,7 @@ pub(crate) fn may_be_read(module: &Module, name: &str) -> bool {
 /// `name` and the functions of `module` that end in a call of one of them: the call of another file
 /// that reads their value reads that of `name`.
 fn handing_on(module: &Module, name: &str) -> BTreeSet<String> {
-    let types = build_field_access_types(module);
+    let types = receivers(module);
     let mut defs = Vec::new();
     functions(&module.items, &mut defs);
     let mut names = BTreeSet::from([name.to_string()]);
@@ -91,7 +90,7 @@ pub(crate) fn ends_with_mutator(def: &FnDefData) -> bool {
 
 /// The methods whose value `module` reads where no line shows the record.
 fn unseen_methods(module: &Module) -> impl Iterator<Item = String> {
-    let types = build_field_access_types(module);
+    let types = receivers(module);
     let (mut found, mut unread) = (Vec::new(), BTreeSet::new());
     for item in &module.items {
         nerve_walk::walk(item, &mut |node| {

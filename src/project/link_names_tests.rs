@@ -390,3 +390,56 @@ fn a_call_in_a_constant_of_another_module_means_the_function_of_its_file() {
     // A call that no file holds is one that the compiler makes.
     assert_eq!(symbol(Span::new(0, 1)), "__mind_rt_string_len");
 }
+
+/// A check without types finds the names with the first question. Here it comes from the middle of a
+/// parse: `side` is an import and a local, and the local holds what a function of another file gives.
+/// That parse reads all files. The tree of the outer file and the names are those of an early opening.
+// Mutants: the late names are found without `ModuleGuard::none`: `pick` is that of `asks` then, `Mode`
+// a number, and `Mode.A` the variant, so the constant calls std. The guard does not give the module
+// back: nobody knows then which `r_make` the file means.
+#[test]
+fn names_that_a_parse_asks_for_are_those_of_an_early_opening() {
+    use crate::project::link::names_wait;
+    use crate::project::single_file_scope::{install_for_check, shared_names};
+    let asks = "import side;\nstruct R {\n    a: i64,\n}\n\
+        trait Makes {\n    fn make(a: i64) -> i64;\n}\n\
+        impl Makes for R {\n    fn make(a: i64) -> i64 {\n        return a;\n    }\n}\n\
+        fn pick(a: i64) -> i64 {\n    return a;\n}\n\
+        fn f(n: i64) -> i64 {\n    let side = eprint_bytes(n, n);\n    return side.len();\n}\n\
+        fn g(n: i64) -> i64 {\n    let side = r_make(n);\n    return side.len();\n}\n";
+    let side = "pub fn len() -> i64 {\n    return 7;\n}\n\
+        fn eprint_bytes(a: i64, n: i64) -> i64 {\n    return a - n;\n}\n";
+    let other = "pub fn pick(a: i64) -> string {\n    return \"text\";\n}\n\
+        pub fn r_make(a: i64) -> string {\n    return \"text\";\n}\n\
+        pub fn vec_len(x: Inner) -> i64 {\n    return x.a;\n}\n";
+    let holds = "enum Mode {\n    A,\n    B,\n}\nstruct Inner {\n    a: i64,\n}\n\
+        struct Outer {\n    A: Inner,\n}\n\
+        const K: i64 = if 1 < 2 {\n    let Mode = pick(1);\n    vec_len(Mode.A)\n} else {\n    0\n};\n";
+    let files = [
+        ("asks", asks),
+        ("side", side),
+        ("other", other),
+        ("holds", holds),
+    ];
+    let files = files.map(|(name, text)| (format!("late/{name}.mind").into(), text.to_string()));
+    let opened = |types: bool| {
+        let _shared = install_for_check(&files, types).expect("a folder");
+        assert_eq!(names_wait(), !types);
+        let names = shared_names(&files);
+        let _name = names(&files[0].0);
+        let tree = crate::parser::parse(&files[0].1).expect("it parses");
+        assert!(!names_wait(), "the parse has asked");
+        let names = active().expect("contested names");
+        assert_eq!(
+            names.in_constants.len(),
+            1,
+            "the constant calls the program"
+        );
+        (tree, format!("{names:?}"))
+    };
+    let (early, late) = (opened(true), opened(false));
+    assert_eq!(late.0, early.0, "the tree of the file that asks");
+    assert_eq!(late.1, early.1, "the names");
+    let alone = crate::parser::parse(asks).expect("it parses");
+    assert_ne!(alone, early.0, "the names have a say in the tree");
+}

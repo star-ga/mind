@@ -23,7 +23,7 @@ type Files = Vec<(PathBuf, String)>;
 /// The findings of each file of a folder check, and how often the table was walked.
 fn check(files: &Files) -> (Vec<String>, usize) {
     ASKED.with(|asked| asked.set(0));
-    let _shared = install_for_check(files).expect("a folder");
+    let _shared = install_for_check(files, true).expect("a folder");
     let names = shared_names(files);
     let found = files.iter().map(|(path, source)| {
         let _name = names(path);
@@ -64,6 +64,27 @@ fn a_folder_check_walks_the_table_one_time_for_a_file() {
         assert!(asked >= count, "the count sees the walks: {asked}");
         assert!(asked <= count + 1, "{asked} walks for {count} files");
     }
+}
+
+/// Nor does the table that is made to ask what an import gives a file. It is made here: one file calls
+/// a name that `std.fs` gives on, and another one has a function of that name without `pub`. A whole
+/// table would look for the reads of each file, for one function ends without a value, and a method is
+/// called in each.
+// Mutant: `Program::gives` in `given_on` asks a whole `build_module_table`.
+#[test]
+fn a_question_for_an_import_walks_no_table() {
+    let asks = [
+        "import std.fs;\npub fn first(p: string) -> i64 {\n    return read_dir(p);\n}\n",
+        "fn read_dir(a: i64) -> i64 {\n    return a + 1;\n}\n",
+        "pub fn find(a: i64) -> i64 {\n    let mut i: i64 = a;\n    while i < 9 {\n        i = i + 1;\n    }\n}\n",
+    ];
+    let method = |n| format!("pub fn h{n}(v: string) -> i64 {{\n    return v.len();\n}}\n");
+    let sources = asks.map(str::to_string).into_iter();
+    let files = folder("asks", sources.chain((0..12).map(method)));
+    let (found, asked) = check(&files);
+    assert_eq!(found.len(), 15);
+    assert!(asked >= 15, "the count sees the walks: {asked}");
+    assert!(asked <= 16, "{asked} walks for 15 files");
 }
 
 /// Two programs with the same file names: other imports of std, an own type named like one of std,

@@ -18,7 +18,7 @@ use super::inference::{
     NON_AGGREGATE_BINDING, call_type, copied, fixed_array_element_key, infer_array_element_struct,
     infer_struct, method_type,
 };
-use super::{Callees, FieldTypes, pattern_names, release_0108};
+use super::{Callees, FieldTypes, Records, pattern_names, release_0108};
 
 fn desc_key(name: &str) -> String {
     format!("\0type:{name}")
@@ -34,9 +34,9 @@ pub(super) const ALIAS: &str = "\0alias";
 
 /// Whether a field or alias description is worth keeping: it ends at a struct,
 /// or it is a tuple.
-pub(super) fn leads_to_struct(desc: &str, struct_defs: &[String]) -> bool {
+pub(super) fn leads_to_struct(desc: &str, struct_defs: &Records) -> bool {
     let inner = desc.trim_start_matches(['[', '{']);
-    inner.starts_with('(') || struct_defs.iter().any(|known| known == inner)
+    inner.starts_with('(') || struct_defs.contains(inner)
 }
 
 /// The description of a declared type. `aliases` holds the alias entries.
@@ -262,12 +262,12 @@ pub(super) fn facts_of_assignment(
 pub(super) fn bind(
     name: &str,
     desc: Option<&str>,
-    struct_defs: &[String],
+    struct_defs: &Records,
     out: &mut ScopeMap<String>,
 ) {
     let element = desc.and_then(|desc| desc.strip_prefix('['));
     let struct_or_unknown = |desc: Option<&str>| {
-        desc.filter(|desc| struct_defs.iter().any(|known| known == desc))
+        desc.filter(|desc| struct_defs.contains(desc))
             .unwrap_or(NON_AGGREGATE_BINDING)
             .to_string()
     };
@@ -280,7 +280,7 @@ pub(super) fn bind(
 pub(super) fn bind_tuple(
     names: &[String],
     value: &Node,
-    struct_defs: &[String],
+    struct_defs: &Records,
     returns: &Callees,
     field_types: &FieldTypes,
     out: &mut ScopeMap<String>,

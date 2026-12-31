@@ -21,17 +21,19 @@ struct Counting;
 
 thread_local! {
     static COUNT: Cell<usize> = const { Cell::new(0) };
+    static BYTES: Cell<usize> = const { Cell::new(0) };
 }
 
-fn one_more() {
+fn one_more(size: usize) {
     // A thread that ends has no counter any more.
     let _ = COUNT.try_with(|count| count.set(count.get() + 1));
+    let _ = BYTES.try_with(|bytes| bytes.set(bytes.get() + size));
 }
 
-// SAFETY: every call goes to `System` with the same arguments; only a counter is added.
+// SAFETY: every call goes to `System` with the same arguments; only two counters are added.
 unsafe impl GlobalAlloc for Counting {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        one_more();
+        one_more(layout.size());
         unsafe { System.alloc(layout) }
     }
 
@@ -305,4 +307,57 @@ fn a_small_program_stays_below_its_fixed_mark() {
     println!("allocations and marks: {costs:?}");
     let above = costs.iter().filter(|(_, cost, mark)| cost > mark);
     assert_eq!(above.count(), 0, "above the mark: {costs:?}");
+}
+
+/// What one call of `mindc check --no-fmt --no-typecheck` over `n` files allocates: how often, and how
+/// many bytes, for a list of all functions is one allocation. Each file is a program of its own. One
+/// calls a name that `std.fs` gives on, one has a function of that name without `pub`, and one ends
+/// without a value. Each function of the others ends in a call of another file.
+#[cfg(feature = "cross-module-imports")]
+fn checked_in_one_call(n: usize) -> [usize; 2] {
+    use libmind::check::{CheckOptions, run_check};
+    let dir = tempfile::tempdir().expect("a folder");
+    let first = [
+        "import std.fs;\n\nfn first(p: string) -> i64 {\n    return read_dir(p);\n}\n",
+        "fn read_dir(a: i64) -> i64 {\n    return a + 1;\n}\n",
+        "fn find(a: i64) -> i64 {\n    let mut i: i64 = a;\n    while i < 9 {\n        i = i + 1;\n    }\n}\n",
+    ];
+    let other = |i: usize| {
+        repeated(4, |out, k| {
+            writeln!(
+                out,
+                "pub fn f{i}_{k}(a: i64) -> i64 {{\n    f{}_{k}(a + {k})\n}}\n",
+                i + 1
+            )
+            .unwrap();
+        })
+    };
+    let paths = (0..n).map(|i| {
+        let path = dir.path().join(format!("m{i}.mind"));
+        let text = first.get(i).map_or_else(|| other(i), |t| t.to_string());
+        std::fs::write(&path, text).expect("a file");
+        path.to_str().expect("a path").to_string()
+    });
+    let options = CheckOptions {
+        run_fmt: false,
+        run_typecheck: false,
+        paths: paths.collect(),
+        ..CheckOptions::default()
+    };
+    let before = BYTES.get();
+    let (status, times) = counted(|| run_check(&options));
+    assert_eq!(status, 0, "{n} files");
+    [times, BYTES.get() - before]
+}
+
+/// Mutant: `candidates` in `module_table_unread.rs` lists all functions for each call.
+#[cfg(feature = "cross-module-imports")]
+#[test]
+fn one_file_costs_the_same_in_a_check_of_twice_the_files() {
+    // The tables of std are made once for the process.
+    checked_in_one_call(4);
+    let [small, large] = [200, 400].map(checked_in_one_call);
+    println!("200 files {small:?}, 400 files {large:?}: allocations and bytes");
+    let ok = (0..2).all(|at| large[at] * 100 <= small[at] * 210);
+    assert!(ok, "200 files take {small:?}, 400 files {large:?}");
 }

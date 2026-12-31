@@ -16,7 +16,7 @@ use crate::ast::{Literal, Node, Span, TypeAnn};
 use crate::eval::type_names::FIXED_COPY;
 use crate::scope_map::ScopeMap;
 
-use super::{Callees, FieldTypes, binders};
+use super::{Callees, FieldTypes, Records, binders};
 
 /// Peel borrow / slice wrappers off a type annotation and return the
 /// inner `Named` type name, if any. `&Cfg` / `&mut Cfg` / `[Cfg]` /
@@ -52,15 +52,12 @@ pub(super) fn copied(value: &Node) -> Option<&TypeAnn> {
     lets.next().filter(|_| out.starts_with(FIXED_COPY))
 }
 
-fn array_element_struct(ty: &TypeAnn, struct_defs: &[String]) -> Option<String> {
+fn array_element_struct(ty: &TypeAnn, struct_defs: &Records) -> Option<String> {
     let TypeAnn::Array { element, .. } = ty else {
         return None;
     };
     let name = unwrap_to_named(element)?;
-    struct_defs
-        .iter()
-        .any(|known| known == name)
-        .then(|| name.to_string())
+    struct_defs.contains(name).then(|| name.to_string())
 }
 
 pub(super) fn fixed_array_element_key(name: &str) -> String {
@@ -78,7 +75,7 @@ pub(super) fn update_binding(
     name: &str,
     ann: Option<&TypeAnn>,
     value: Option<&Node>,
-    struct_defs: &[String],
+    struct_defs: &Records,
     returns: &Callees,
     field_types: &FieldTypes,
     out: &mut ScopeMap<String>,
@@ -89,7 +86,7 @@ pub(super) fn update_binding(
     // and array-element knowledge instead of authorizing a later field load.
     let declared_struct = if value.is_none() || returns.written {
         ann.and_then(unwrap_to_named)
-            .filter(|candidate| struct_defs.iter().any(|known| known == *candidate))
+            .filter(|candidate| struct_defs.contains(candidate))
             .map(str::to_string)
     } else {
         None
@@ -109,13 +106,13 @@ pub(super) fn update_binding(
     out.insert(
         name.to_string(),
         direct
-            .filter(|name| struct_defs.iter().any(|s| s == name))
+            .filter(|name| struct_defs.contains(name))
             .unwrap_or_else(|| NON_AGGREGATE_BINDING.to_string()),
     );
     out.insert(
         fixed_array_element_key(name),
         element
-            .filter(|name| struct_defs.iter().any(|s| s == name))
+            .filter(|name| struct_defs.contains(name))
             .unwrap_or_else(|| NON_AGGREGATE_BINDING.to_string()),
     );
     binders::install(name, facts, out);

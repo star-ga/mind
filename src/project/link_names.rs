@@ -48,6 +48,7 @@ const POSIX: &str = "std.posix";
 type Signature = (Vec<TypeAnn>, Option<TypeAnn>);
 
 /// One function of the program's own sources.
+#[cfg_attr(test, derive(Debug))]
 struct ProgramFn {
     module: String,
     /// Another file sees it: `pub` where its file has no `export` list, else named in the list.
@@ -58,6 +59,7 @@ struct ProgramFn {
 }
 
 /// The contested names of one linked unit.
+#[cfg_attr(test, derive(Debug))]
 pub(crate) struct LinkNames {
     /// The module paths of the program.
     modules: BTreeSet<String>,
@@ -92,7 +94,16 @@ pub(crate) fn open<'a>(
     sources: impl IntoIterator<Item = (String, &'a str)>,
     closure: &BTreeSet<&'static str>,
 ) {
-    let names = LinkNames::new(sources, closure);
+    let sources = sources.into_iter();
+    let sources = sources.filter(|(path, text)| !LinkNames::is_std(path, text));
+    // A source that does not parse reports its error in its own compile.
+    let parsed = sources.filter_map(|(path, text)| Some((path, crate::parser::parse(text).ok()?)));
+    open_parsed(parsed.collect(), closure);
+}
+
+/// [`open`] of the sources of the program that std does not have, as they parse.
+fn open_parsed(sources: Vec<(String, Module)>, closure: &BTreeSet<&'static str>) {
+    let names = LinkNames::new(&sources, closure);
     let contested = !(names.std.is_empty() && names.std_all.is_empty() && names.runtime.is_empty());
     super::link::set_names(contested.then(|| Rc::new(names)));
 }
@@ -101,7 +112,11 @@ pub(crate) fn open<'a>(
 /// that builds no object of this back end: a bare call means in `mindc check` and in a native build
 /// what it means here. Under the module table of the program. Nothing opens or is parsed where a build
 /// has opened them already, or where no function without `pub` has a name of std or of the runtime.
-pub(crate) fn open_for_check(files: &[(String, &str)]) -> Option<super::LinkedUnitScope> {
+/// A check that is not `asked` for types opens them with the first question, which may never come.
+pub(crate) fn open_for_check(
+    files: &[(String, &str)],
+    asked: bool,
+) -> Option<super::LinkedUnitScope> {
     let contested = |t: &super::module_table::ModuleTable| {
         t.any_unshown(|name| {
             let of_std = |(module, _): &(&str, _)| module.starts_with("std.");
@@ -113,12 +128,40 @@ pub(crate) fn open_for_check(files: &[(String, &str)]) -> Option<super::LinkedUn
         return None;
     }
     let unit = super::LinkedUnitScope::open();
-    let sources = || files.iter().cloned();
-    let mut closure = super::substrate_link::closure_of(sources());
+    if asked {
+        find(files);
+        return Some(unit);
+    }
+    let copy = |(module, text): &(String, &str)| (module.clone(), text.to_string());
+    let files: Vec<(String, String)> = files.iter().map(copy).collect();
+    super::link::find_names_late(Box::new(move || {
+        // The names are those of an opening before the first file: no module is read then.
+        let _none = crate::qualified_enums::ModuleGuard::none();
+        let files = files.iter().map(|(module, text)| (module.clone(), &**text));
+        find(&files.collect::<Vec<_>>());
+    }));
+    Some(unit)
+}
+
+/// Find the contested names of the program `files` for the open unit.
+fn find(files: &[(String, &str)]) {
+    // Both questions read each file as it parses now.
+    let parsed = files
+        .iter()
+        .filter_map(|file| Some((file, crate::parser::parse(file.1).ok()?)));
+    let mut parsed: Vec<(&(String, &str), Module)> = parsed.collect();
+    let trees: Vec<_> = parsed
+        .iter()
+        .map(|((module, _), tree)| (module.clone(), tree))
+        .collect();
+    let mut closure = super::substrate_link::closure_of_trees(&trees);
     let own = files.iter().map(|(module, _)| module.as_str());
     super::substrate_link::drop_project_supplied(&mut closure, own);
-    open(sources(), &closure);
-    Some(unit)
+    parsed.retain(|((module, text), _)| !LinkNames::is_std(module, text));
+    let own = parsed
+        .into_iter()
+        .map(|((module, _), tree)| (module.clone(), tree));
+    open_parsed(own.collect(), &closure);
 }
 
 /// The contested names of the open unit, if it has any.

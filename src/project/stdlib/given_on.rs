@@ -22,7 +22,7 @@ use std::collections::BTreeSet;
 use super::load::std_import_roots;
 use crate::ast::{Literal, Module, Node};
 #[cfg(feature = "cross-module-imports")]
-use crate::project::module_table::{ModuleTable, build_module_table, members::imports_function};
+use crate::project::module_table::{ModuleTable, members::imports_function, table_of_names};
 use crate::project::sources::free_names::{FreeName, free_names};
 use crate::type_checker::nerve_walk::walk;
 
@@ -192,7 +192,7 @@ impl<'p> Program<'p> {
         if !self.words.iter().any(|file| file.functions.contains(name)) {
             return false;
         }
-        let table = self.table.get_or_init(|| build_module_table(self.files));
+        let table = self.table.get_or_init(|| table_of_names(self.files));
         imports_function(table, &self.files[at].0, word, name)
     }
 
