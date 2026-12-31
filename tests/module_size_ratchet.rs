@@ -178,7 +178,7 @@ const LEGACY_BUDGETS: &[(&str, usize)] = &[
     ("src/type_checker/mod.rs", 5447), // 2026-12-24: -72, the check of a method call moved to src/type_checker/receiver_types.rs; 2026-12-24: +11, the function that each call means, the enum of a bare pattern, and one report for a variant before the braces of a pattern; 2026-12-23: -946, the axis arithmetic, the region checks and the determinism checks moved to files of their own
     ("src/type_checker/resolve.rs", 891), // 2026-12-23: -267, the codes, the module names and the shape names moved to src/type_checker/resolve/
     ("tests/cross_substrate_identity.rs", 3287),
-    ("tests/g2_differential_mlir.rs", 1003),
+    ("tests/g2_differential_mlir.rs", 920), // 2026-12-30: -83, the report of the comparison moved to tests/support/g2_report.rs
     ("tests/mindc_deps_phase_de.rs", 848),
     ("tests/mindfuzz_cross_substrate.rs", 1222),
     ("tests/return_cond_type_reject.rs", 947),

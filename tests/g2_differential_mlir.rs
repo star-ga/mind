@@ -25,6 +25,8 @@
 //! Each fixture is classified as one of:
 //!   * `MATCH` — byte-identical (Rust and pure-MIND agree).
 //!   * `DIVERGE` — both produced output but they differ (real bug).
+//!   * `KNOWN_GAP` — they differ exactly as the row of the file in
+//!     `tests/fixtures/g2_known_gaps.tsv` says (`tests/support/g2_known_gaps.rs`).
 //!   * `MIND_UNSUPPORTED` — the pure-MIND `mindc_compile` explicitly refused
 //!     the input (next_id == -1, empty output) that the Rust path compiled.
 //!     There is no longer a source-level feature pre-filter: the front-end
@@ -39,7 +41,8 @@
 //!     fixture (panic / internal assertion / worker death). A DEFECT, never a
 //!     porting-backlog entry.
 //!
-//! Gate: the test **passes iff DIVERGE == 0 AND MIND_CRASH == 0**.
+//! Gate: the test **passes iff DIVERGE == 0 AND MIND_CRASH == 0** and each
+//! row of the known gaps still holds.
 //! MIND_UNSUPPORTED is expected and does not fail the test — declining a
 //! construct is legitimate. CRASHING on one is not, and the two used to share
 //! a bucket: a null handle and a dead worker both collapsed to `None`, so the
@@ -70,8 +73,12 @@ mod common;
 #[path = "support/g2_compile_result.rs"]
 mod compile_result;
 use compile_result::{MindCall, classify_compiler_output};
+#[path = "support/g2_known_gaps.rs"]
+mod known_gaps;
 #[path = "support/g2_policy_rejections.rs"]
 mod policy_rejections;
+#[path = "support/g2_report.rs"]
+mod report;
 use common::require_mindc;
 
 use std::fs;
@@ -570,6 +577,10 @@ fn collect_mind_files(dir: &Path, out: &mut Vec<PathBuf>) {
 enum Outcome {
     Match,
     RejectMatch,
+    /// The texts differ as the row of the file in `g2_known_gaps.tsv` says.
+    KnownGap {
+        diff_preview: String,
+    },
     Diverge {
         diff_preview: String,
     },
@@ -686,107 +697,8 @@ fn run_fixture(bin: &Path, lib: &Library, fixture: &Path) -> Outcome {
     if rust_out.as_slice() == mind_out.as_slice() {
         Outcome::Match
     } else {
-        Outcome::Diverge {
-            diff_preview: build_diff_preview(&rust_out, &mind_out),
-        }
+        known_gaps::judge(fixture, &src_bytes, [&rust_out, &mind_out])
     }
-}
-
-// ---------------------------------------------------------------------------
-// Coverage report writer
-// ---------------------------------------------------------------------------
-
-fn write_coverage_report(rows: &[(PathBuf, Outcome)], report_path: &Path) -> String {
-    let mut buf = String::new();
-    buf.push_str("RFC 0010 G2.1 -- Differential Coverage Report\n");
-    buf.push_str("==============================================\n\n");
-
-    let mut n_match = 0usize;
-    let mut n_reject_match = 0usize;
-    let mut n_diverge = 0usize;
-    let mut n_crash = 0usize;
-    let mut n_unsupported = 0usize;
-    let mut n_rust_only = 0usize;
-
-    let root = repo_root();
-
-    for (path, outcome) in rows {
-        let rel = path
-            .strip_prefix(&root)
-            .unwrap_or(path)
-            .display()
-            .to_string();
-
-        match outcome {
-            Outcome::Match => {
-                n_match += 1;
-                buf.push_str(&format!("MATCH            {rel}\n"));
-            }
-            Outcome::RejectMatch => {
-                n_reject_match += 1;
-                buf.push_str(&format!("REJECT_MATCH     {rel}\n"));
-            }
-            Outcome::Diverge { diff_preview } => {
-                n_diverge += 1;
-                buf.push_str(&format!("DIVERGE          {rel}\n"));
-                for line in diff_preview.lines() {
-                    buf.push_str(&format!("                   {line}\n"));
-                }
-            }
-            Outcome::MindCrash { reason } => {
-                n_crash += 1;
-                buf.push_str(&format!("MIND_CRASH {rel}  [{reason}]\n"));
-            }
-            Outcome::MindUnsupported { reason } => {
-                n_unsupported += 1;
-                buf.push_str(&format!("MIND_UNSUPPORTED {rel}  [{reason}]\n"));
-            }
-            Outcome::RustOnly { reason } => {
-                n_rust_only += 1;
-                buf.push_str(&format!("RUST_ONLY        {rel}  [{reason}]\n"));
-            }
-        }
-    }
-
-    let total = n_match + n_reject_match + n_diverge + n_crash + n_unsupported + n_rust_only;
-    let summary = format!(
-        "\nSUMMARY: {n_match} MATCH / {n_reject_match} REJECT_MATCH / {n_diverge} DIVERGE / {n_crash} MIND_CRASH / \
-         {n_unsupported} MIND_UNSUPPORTED / {n_rust_only} RUST_ONLY \
-         out of {total} fixtures\n"
-    );
-    buf.push_str(&summary);
-
-    if n_diverge > 0 {
-        buf.push_str("\nG2 FINDINGS (DIVERGE):\n");
-        for (path, outcome) in rows {
-            if let Outcome::Diverge { diff_preview } = outcome {
-                let rel = path
-                    .strip_prefix(&root)
-                    .unwrap_or(path)
-                    .display()
-                    .to_string();
-                buf.push_str(&format!("  {rel}:\n    {diff_preview}\n"));
-            }
-        }
-    }
-
-    buf.push_str("\nG2.2+ PORTING SCOPE (MIND_UNSUPPORTED):\n");
-    for (path, outcome) in rows {
-        if let Outcome::MindUnsupported { reason } = outcome {
-            let rel = path
-                .strip_prefix(&root)
-                .unwrap_or(path)
-                .display()
-                .to_string();
-            buf.push_str(&format!("  {rel}  [{reason}]\n"));
-        }
-    }
-
-    if let Err(e) = fs::write(report_path, &buf) {
-        println!("g2_differential_mlir: WARNING -- could not write report: {e}");
-    }
-
-    buf
 }
 
 // ---------------------------------------------------------------------------
@@ -895,7 +807,7 @@ fn g2_1_differential_coverage() {
     let target_dir = repo_root().join("target");
     let _ = fs::create_dir_all(&target_dir);
     let report_path = target_dir.join("g2-coverage.txt");
-    let report = write_coverage_report(&rows, &report_path);
+    let report = report::write_coverage_report(&rows, &report_path);
 
     println!("\n=== G2.1 Coverage Report ===\n{report}");
     println!(
@@ -961,6 +873,7 @@ fn g2_1_differential_coverage() {
         }
         panic!("{msg}");
     }
+    known_gaps::assert_exact(&repo_root(), &rows);
 
     let n_match = rows
         .iter()
@@ -992,9 +905,13 @@ fn g2_1_differential_coverage() {
         .iter()
         .filter(|(_, o)| matches!(o, Outcome::RejectMatch))
         .count();
+    let n_known_gap = rows
+        .iter()
+        .filter(|(_, o)| matches!(o, Outcome::KnownGap { .. }))
+        .count();
     println!(
-        "g2_differential_mlir PASS: {} MATCH / {n_reject_match} REJECT_MATCH / 0 DIVERGE / 0 MIND_CRASH / {} MIND_UNSUPPORTED / \
-         {} RUST_ONLY out of {} fixtures",
+        "g2_differential_mlir PASS: {} MATCH / {n_reject_match} REJECT_MATCH / {n_known_gap} KNOWN_GAP / \
+         0 DIVERGE / 0 MIND_CRASH / {} MIND_UNSUPPORTED / {} RUST_ONLY out of {} fixtures",
         n_match,
         n_unsupported,
         n_rust_only,

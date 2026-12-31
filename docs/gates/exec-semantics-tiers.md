@@ -412,6 +412,16 @@ is a byte-DIVERGENCE between the pure-MIND and Rust compilers: it prints no cras
 and exited 0. The differential gate, whose purpose is catching that disagreement, could not
 fail the build it gates.
 
+**A known gap is a row, not a tolerance.** The front end written in MIND has no text for a
+constant list at the top of a file: it writes `const.i64 0`. `mindc --emit-ir` writes a list of
+`i64` as `const.array`, and no line for a list of `f64`. It is a gap of these texts only: a
+program with such a list builds and gives the right values. The gap is older than its rows: the
+front end of 0.10.8 gives the same text for all 12 files, which came into the corpus later.
+`tests/fixtures/g2_known_gaps.tsv` has one row for each, with the digest of the source and of both
+texts. `g2_differential_mlir` is red for a 13th file, and for one of the 12 that agrees, is gone or
+differs in another way. Its SUMMARY line counts them apart, as `KNOWN_GAP`. The list is empty when
+both texts have the constant list.
+
 **The aggregate `failed` count is asserted.** It was printed on the summary line and compared
 to nothing, so a tier could print `failed=3` and `ok[...]` in the same breath. It is asserted
 apart from the triage because the two rest on DIFFERENT evidence: the triage greps one cargo
