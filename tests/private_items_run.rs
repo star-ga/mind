@@ -11,7 +11,8 @@
 //! `resolve_typecheck_imports` without the item; `private_items::check` that returns at once;
 //! `asked` that is not kept (the second call); `open_for_check` that opens nothing; the enum of a
 //! variant that is asked for as a call; `kept_by_all` that gives one of several files;
-//! `built_in_of_several` that is always false, in `bare_select` and in `unmeant_fns`.
+//! `built_in_of_several` that is always false, in `bare_select` and in `unmeant_fns`;
+//! `program_names::outside` that is always empty.
 
 #![cfg(all(
     unix,
@@ -21,7 +22,7 @@
 ))]
 
 mod common;
-use common::name_rows::{Files, both, gives, refused, said, tested, warned};
+use common::name_rows::{Files, both, gives, lacks, refused, said, tested, warned};
 
 fn main_of(imports: &str, body: &str) -> String {
     format!("{imports}fn main() -> i64 {{ {body} return 0; }}\n")
@@ -564,4 +565,54 @@ fn an_import_of_one_file_alone_names_its_function() {
     let ran = std::process::Command::new(exe).output();
     let ran = ran.unwrap_or_else(|e| panic!("{e}\n{native}"));
     assert_eq!(String::from_utf8_lossy(&ran.stdout).trim(), "1000");
+}
+
+/// One other file has a function of a built-in name and nobody imports it: the type check and the MLIR
+/// build mean that function, and a native image does not hold its file. It ran the built-in there, so
+/// one program gave two values. The native build refuses the call by name.
+#[test]
+fn a_built_in_beside_one_function_that_nobody_imports_is_refused_by_native() {
+    let key = "scope.private_function_name";
+    for (name, params, call, want) in [
+        ("max", "a: i64, b: i64", "max(9, 2)", "9"),
+        ("min", "a: i64, b: i64", "min(9, 2)", "2"),
+        ("abs", "a: i64", "abs(0 - 4)", "4"),
+        ("pow", "a: i64, b: i64", "pow(2, 3)", "8"),
+        ("gcd", "a: i64, b: i64", "gcd(9, 6)", "3"),
+    ] {
+        let main = main_of("", &format!("print({call});"));
+        for shown in ["", "pub "] {
+            let one = format!("{shown}fn {name}({params}) -> i64 {{ return 1000; }}\n");
+            let row = format!("left_out_{name}_{}", shown.trim());
+            lacks(&row, &main, &[("n1", &one)], "1000", key);
+        }
+        // The control: the file beside it has a function of another name.
+        let other = "pub fn other(a: i64) -> i64 { return a; }\n";
+        let row = format!("left_out_{name}_control");
+        both(&row, &main, &[("n1", other)], want);
+    }
+}
+
+/// The file imports a std module that has the function: every route takes that one, whatever a file
+/// has that nobody imports.
+#[test]
+fn a_function_of_an_imported_std_module_is_no_function_of_a_file_beside_it() {
+    for (name, params, value, call, want) in [
+        ("floor", "p0: i64", "i64", "floor(2.5)", "2"),
+        ("pow", "a: f64, b: f64", "f64", "pow(2.0, 3.0)", "8"),
+    ] {
+        for shown in ["", "pub "] {
+            let number = if value == "f64" { "1000.0" } else { "1000" };
+            let one = format!("{shown}fn {name}({params}) -> {value} {{ return {number}; }}\n");
+            let main = main_of("import std.detmath;\n", &format!("print({call} as i64);"));
+            let row = format!("std_seen_{name}_{}", shown.trim());
+            gives(&row, &main, &[("n1", &one)], want);
+            let [_, _, (_, native)] = said(&row, &main, &[("n1", &one)]);
+            assert!(!native.contains("scope.private_function_name"), "{native}");
+            let test = format!(
+                "import std.detmath;\n#[test]\nfn t() {{ assert({call} as i64 == {want}); }}\n"
+            );
+            tested(&format!("{row}_test"), &test, &[("n1", &one)], 1);
+        }
+    }
 }

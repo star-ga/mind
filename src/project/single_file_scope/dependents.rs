@@ -19,7 +19,7 @@
 //! A package is read one time, and its files share their tables where they are the same
 //! (`super::tables`).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
@@ -79,6 +79,34 @@ impl Dependents {
 /// beside it, as in a build of the project; alone it sees none of them.
 pub fn imports_nothing(path: &Path, source: &str) -> bool {
     local_import_segments(&one_read::source(path, source).parsed.imports).is_empty()
+}
+
+/// The scope of the project that holds `path`, a file that imports no file, where another file of
+/// the project writes a function with one of `names`. A test run of such a file asks for no project
+/// else, and without such a function nothing is parsed here.
+pub(crate) fn project_beside(
+    path: &Path,
+    source: &str,
+    names: &BTreeSet<&str>,
+) -> Option<ProjectScope> {
+    let dir = path.parent().unwrap_or_else(|| Path::new("."));
+    let root = build_lock::governing_root(|| find_project_root_for_file_checked(dir)).ok()??;
+    let root = canonical_project_root(&root).ok()?;
+    let own = path.canonicalize().ok()?;
+    let (files, ..) = source_set(&root, DEFAULT_TARGET_BLOCK, None).ok()?;
+    let writes = |file: &PathBuf| {
+        let text = std::fs::read_to_string(file).unwrap_or_default();
+        names
+            .iter()
+            .any(|name| text.contains(&format!("fn {name}")))
+    };
+    if !files.iter().any(|file| *file != own && writes(file)) {
+        return None;
+    }
+    let package = Package::read(&root).ok()?;
+    let mut sources = package.sources.iter();
+    let own = sources.find(|file| file.path == own && *file.source == *source)?;
+    package.scope(own).ok()
 }
 
 struct Package {

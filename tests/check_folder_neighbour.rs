@@ -353,3 +353,45 @@ fn a_function_of_an_imported_std_module_is_not_the_one_of_a_program_beside_it() 
         assert_eq!(lines_of(dir.path(), &["."]), Vec::<String>::new(), "{call}");
     }
 }
+
+/// A test run holds the imported files, and an MLIR build takes the function of the one other file:
+/// the run refuses the call and gives no second value. Beside a program of its own, beside two such
+/// files and with no project the call is the built-in.
+#[test]
+fn a_test_run_refuses_a_built_in_that_a_build_gives_to_another_file() {
+    let own = "fn max(a: i64, b: i64) -> i64 {\n    return 1000;\n}\n";
+    let program = format!("{own}\nfn main() -> i64 {{\n    return 0;\n}}\n");
+    let text = "#[test]\nfn t() {\n    assert(max(9, 2) == 9);\n}\n";
+    let third = format!("import help;\n\n{text}");
+    // The import names the function: the run holds the file and takes it.
+    let imported = format!("import n0;\n\n{}", text.replace("== 9", "== 1000"));
+    for (main, others, project, refused) in [
+        (text, vec![own.to_string()], true, true),
+        (text, vec![format!("pub {own}")], true, true),
+        (&third, vec![own.to_string()], true, true),
+        (&imported, vec![own.to_string()], true, false),
+        (&imported, vec![format!("pub {own}")], true, false),
+        (text, vec![own.to_string(), own.to_string()], true, false),
+        (text, vec![program], true, false),
+        (text, vec![own.to_string()], false, false),
+    ] {
+        let dir = tempfile::tempdir().expect("a folder");
+        let put = |name: &str, text: &str| fs::write(dir.path().join(name), text).expect("a file");
+        if project {
+            put("Mind.toml", &MANIFEST.replace("src/main.mind", "main.mind"));
+        }
+        put("main.mind", main);
+        put("help.mind", HELP);
+        for (at, other) in others.iter().enumerate() {
+            put(&format!("n{at}.mind"), other);
+        }
+        let mut run = Command::new(env!("CARGO_BIN_EXE_mindc"));
+        let out = run.args(["test", "main.mind"]).current_dir(dir.path());
+        let out = out.output().expect("mindc runs");
+        let said = [out.stdout, out.stderr].concat();
+        let said = String::from_utf8_lossy(&said);
+        assert_eq!(out.status.success(), !refused, "{main}{others:?}\n{said}");
+        let named = said.contains("scope.private_function_name") && said.contains("another name");
+        assert_eq!(named, refused, "{main}{others:?}\n{said}");
+    }
+}

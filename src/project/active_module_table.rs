@@ -165,6 +165,11 @@ fn admitted_import(module: &str) -> bool {
     module.starts_with("std.") && ADMITTED_IMPORTS.with(|cell| cell.borrow().0.contains(module))
 }
 
+/// The paths that the file under check imports.
+pub(crate) fn file_imports() -> Vec<String> {
+    ADMITTED_IMPORTS.with(|cell| cell.borrow().0.iter().cloned().collect())
+}
+
 /// Does the file under check import the std module `module`, or one that gives it on?
 pub(crate) fn std_in_sight(module: &str) -> bool {
     ADMITTED_IMPORTS.with(|cell| cell.borrow().1.contains(module))
