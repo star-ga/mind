@@ -62,9 +62,17 @@ pub(super) fn is_count(fact: &Fact) -> bool {
         }
 }
 
+#[cfg(all(test, feature = "cross-module-imports"))]
+thread_local! {
+    /// How often a test asked the module table for the file of a function.
+    pub(super) static ASKED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// Does the bare `name` call a function of another file of the program?
 #[cfg(feature = "cross-module-imports")]
 pub(super) fn is_of_program(name: &str) -> bool {
+    #[cfg(test)]
+    ASKED.with(|asked| asked.set(asked.get() + 1));
     let current = crate::qualified_enums::current_module_path();
     let found =
         crate::project::active_module_table::lookup_visible_fn_owned(current.as_deref(), name);
@@ -108,11 +116,13 @@ impl Decls {
     /// What the call of the function `callee` of std gives, when it answers 1 or 0.
     pub(super) fn answer(&self, callee: &str, env: &Env) -> Option<Fact> {
         let (module, name) = callee.rsplit_once('.').unwrap_or(("std.", callee));
+        // Each call of a program comes here, and the question to the module table costs the most.
+        if !PREDICATES.contains(&name) || !module.starts_with("std.") {
+            return None;
+        }
         // A function of the program can have the name of one of std.
         let own = !callee.contains('.') && is_of_program(callee);
-        let of_std = module.starts_with("std.") && !own;
-        let answers = PREDICATES.contains(&name) && of_std && self.is_opaque(callee, env);
-        answers.then(|| Fact::number(Num::Literal(0, 1)))
+        (!own && self.is_opaque(callee, env)).then(|| Fact::number(Num::Literal(0, 1)))
     }
 
     /// Record `value` where `declared` is a `bool` and it is a number, or the other way round.

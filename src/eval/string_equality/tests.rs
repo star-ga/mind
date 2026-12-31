@@ -539,3 +539,25 @@ fn a_long_sum_of_numbers_asks_little_for_element_types() {
     assert!(counts[2] <= 5 * counts[1], "{counts:?}");
     assert!(counts[2] <= 200 * 200 * 4, "{counts:?}");
 }
+
+/// A call asks the module table for the file of its function only where the name is one that std
+/// answers with 1 or 0. A program of many calls asked for each of them, 12 times for a line.
+// Mutant: `answer` asks `is_of_program` before it looks into the list.
+#[cfg(feature = "cross-module-imports")]
+#[test]
+fn a_call_asks_the_module_table_for_a_predicate_of_std_alone() {
+    let asked = |callee: &str, lines: usize| {
+        let line = format!("s = s + {callee}(s);\n");
+        let source = format!(
+            "fn f(a: i64) -> i64 {{ return a + 1; }}\n\
+             fn main() -> i64 {{\nlet mut s: i64 = 0;\n{}return s;\n}}",
+            line.repeat(lines)
+        );
+        let module = crate::parser::parse(&source).expect("the calls");
+        super::truths::ASKED.with(|asked| asked.set(0));
+        analyze(&module);
+        super::truths::ASKED.with(|asked| asked.get())
+    };
+    assert!(asked("is_dir", 3) > 0, "the control");
+    assert_eq!([1, 50].map(|lines| asked("f", lines)), [0, 0]);
+}
