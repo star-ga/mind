@@ -63,6 +63,7 @@ sys.path.insert(0, str(_HERE))
 from self_host_loop_smoke import build_seed, is_static_elf  # noqa: E402
 from _cf_harness import stack_budget, stack_consts, stack_token_limit, std_token_budget, token_stats  # noqa: E402
 from _selfhost_alloc_rows import memory_ranges  # noqa: E402
+from _selfhost_so import resolve_mindc  # noqa: E402
 from _selfhost_sources import (BOUNDED_LAYOUT, DRIVER, SELF_BUILD_LAYOUT, compiler_feed, core_limit_argv, self_mode_image,  # noqa: E402
                                start_child)
 
@@ -594,6 +595,8 @@ def stack_rows(argv: list[str]) -> int:
 
 
 def main(argv: list[str]) -> int:
+    if os.environ.get("MINDC_BIN"):
+        resolve_mindc()  # a handle that names no file ends the gate here, not behind minutes of native rows
     if "--stack-rows" in argv:
         return stack_rows(argv)
     combined, stdin_v1, user_lo = build_seed()

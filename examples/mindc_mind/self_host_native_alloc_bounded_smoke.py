@@ -88,6 +88,7 @@ from self_host_arena_growth_smoke import start_rows  # noqa: E402
 from _selfhost_alloc_rows import (memory_ranges, BASE_ROWS, CASES, CTX_PROGRAM, LINE_PREFIX, LITERAL_USER_ROWS, MUTANT_ROWS, MUTANTS, parts_record_fits,  # noqa: E402
                                 OPTIN_ROWS, RET0_LINE, RET0_ROWS, TWIN_STDOUT, generated_row, user_alloc)
 from _selfhost_alloc_rows import _extract_fns as extract_fns  # noqa: E402  (one copy of the extractor, shared with the generated rows)
+from _selfhost_so import resolve_mindc  # noqa: E402
 from _selfhost_sources import BOUNDED_LAYOUT, COMPILER_COMPONENTS, SELF_BUILD_LAYOUT, capture_bundle, self_mode_image, start_child  # noqa: E402
 
 AS_CAP = 2 * 1024**3
@@ -666,6 +667,8 @@ def doc_bump_ends() -> bool:
 
 
 def main(argv: list[str]) -> int:
+    if os.environ.get("MINDC_BIN"):
+        resolve_mindc()  # a handle that names no file ends the gate here, not behind minutes of native rows
     if not parts_record_fits():
         print("FAIL parts record: the route and both development drivers must allocate the largest offset + 8")
         return 1
