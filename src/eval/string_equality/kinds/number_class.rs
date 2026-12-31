@@ -18,6 +18,7 @@ use crate::ast::{Literal, Node, Span};
 
 const LOST: &str = "an integer, and this is a float";
 const TRUTH: &str = "a `bool`, and this is a float";
+pub(super) const WHOLE: &str = "a float, and this is a whole number";
 const CUT: &str = "a float, and it does not hold this integer";
 
 /// The way out of a refusal of this file that says `what`.
@@ -25,6 +26,10 @@ pub(super) fn help(what: &str) -> Option<&'static str> {
     Some(match what {
         LOST => "write the cast: `x as i64` drops the part behind the point",
         TRUTH => "write the comparison: `x != 0.0`",
+        WHOLE => {
+            "a name without a type holds the whole number of a calculation with a list of floats: \
+             write `let k: f64 = ..` for the float, or `k as f64` for the whole number"
+        }
         CUT => "keep the number in an `i64`, or write the nearest float with `n as f64`",
         _ => return None,
     })
@@ -32,7 +37,7 @@ pub(super) fn help(what: &str) -> Option<&'static str> {
 
 /// Is `help` one of this file? A check that knows the same fault reports it with its own words.
 pub(crate) fn is_way(way: &str) -> bool {
-    [LOST, TRUTH, CUT, WARNED]
+    [LOST, TRUTH, WHOLE, CUT, WARNED]
         .iter()
         .any(|what| help(what) == Some(way))
         || way == WARNED
@@ -108,7 +113,7 @@ impl Decls {
             (Of::Integer, Of::Float) => refuse(LOST),
             (Of::Truth, Of::Float) => refuse(TRUTH),
             (Of::Float, Of::Integer) => match self.constant(value, env) {
-                _ if is_written(value) => {}
+                _ if is_written(value) || self.holds_whole_name(value, env) => {}
                 Some(number) if !is_float_number(number) => refuse(CUT),
                 _ => warn("a float is wanted here, and this is an integer"),
             },

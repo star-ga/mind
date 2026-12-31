@@ -84,7 +84,7 @@ fn list_key(name: &str) -> String {
 
 /// Has the binding of `name` that `env` holds the mark `key`? A later binding of the name stands at
 /// another place.
-fn is_marked(key: &str, name: &str, env: &Env) -> bool {
+pub(super) fn is_marked(key: &str, name: &str, env: &Env) -> bool {
     let mark = env.get(key);
     mark.is_some_and(|of| env.get(name).is_some_and(|bound| bound.site == of.site))
 }

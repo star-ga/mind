@@ -66,6 +66,9 @@ pub(super) struct Contradicted {
     pub(super) number_ways: BTreeSet<(usize, usize, bool)>,
     /// Sites of locals without a written type that start as the number 0; as `locals`.
     pub(super) zero_starts: BTreeSet<usize>,
+    /// The names of a whole number out of a list of floats that also get another float: they are
+    /// that float (`kinds::float_beside`).
+    pub(super) float_stores: BTreeSet<usize>,
     /// Sites whose type is written only for what they are a part of: a store there only warns.
     pub(super) derived_starts: BTreeSet<usize>,
     /// What the walks see where no declaration gives the type, joined over the module: the result
@@ -117,6 +120,7 @@ impl Contradicted {
         grew |= absorb_set(&mut self.typed_starts, other.typed_starts);
         grew |= absorb_set(&mut self.number_ways, other.number_ways);
         grew |= absorb_set(&mut self.zero_starts, other.zero_starts);
+        grew |= absorb_set(&mut self.float_stores, other.float_stores);
         grew |= absorb_set(&mut self.derived_starts, other.derived_starts);
         grew |= absorb_set(&mut self.escaped_records, other.escaped_records);
         for element in other.elements {
@@ -152,6 +156,7 @@ impl Contradicted {
             typed_starts: BTreeSet::new(),
             number_ways: BTreeSet::new(),
             zero_starts: BTreeSet::new(),
+            float_stores: BTreeSet::new(),
             derived_starts: BTreeSet::new(),
             globals: BTreeSet::new(),
             elements: Vec::new(),

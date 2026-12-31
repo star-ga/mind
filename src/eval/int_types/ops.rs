@@ -37,6 +37,7 @@ impl Typer<'_> {
         let counted = self.counted(value).filter(|_| declared.is_none());
         let made_later = self.mixed.unheld.made_later(*span);
         let mut unwritten = counted.or(made_later.filter(|_| declared.is_none()));
+        self.whole_typed(value, declared.as_ref());
         let mut ty = self.at(value, want.as_ref());
         if keyed {
             // The parts are typed already: a copy gives their types once more.
@@ -150,7 +151,7 @@ impl Typer<'_> {
         let Some(target) = place else {
             return Ty::No;
         };
-        self.held_written(name, &target, value);
+        self.held_written(name, &target, (value, &ty));
         let given = self.new_length(name, &target, value, keeps);
         if self.is_loop(value) {
             self.mark(name, |bound| bound.looped = true);

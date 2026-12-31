@@ -12,6 +12,7 @@
 
 pub(super) mod bits;
 pub(super) mod fixed_numbers;
+mod float_beside;
 mod num;
 pub(crate) mod number_class;
 pub(super) mod two_kinds;

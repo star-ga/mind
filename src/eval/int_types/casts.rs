@@ -14,8 +14,12 @@ impl Typer<'_> {
         let Node::As { expr, ty, span } = node else {
             return Ty::No;
         };
-        let from = through_ref(self.whole(expr));
         let to = self.decls.resolve(ty);
+        // A cast that the pass wrote stands at the place of its value.
+        if int_of(&to).is_some() && *span != expr.span() {
+            self.whole_cast(expr);
+        }
+        let from = through_ref(self.whole(expr));
         if is_float(&to) {
             self.float_cast(expr, &to);
         }

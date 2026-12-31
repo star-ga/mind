@@ -49,6 +49,10 @@ impl Typer<'_> {
                     (bound.half, bound.single) = (half, true)
                 });
             }
+            if let Some(last) = body.last() {
+                let place = self.result.clone();
+                self.whole_typed(last, place.as_ref());
+            }
             let ty = self.stmts(&mut body, Read::Caller, result.as_ref());
             self.last_value(&mut body, &ty);
             self.close(mark);
@@ -78,6 +82,8 @@ impl Typer<'_> {
         else {
             return Ty::No;
         };
+        self.whole_count(start);
+        self.whole_count(end);
         let ty = self.bounds(start, end);
         let ty = counter(start, ty);
         self.count_wide(start);

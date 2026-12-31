@@ -356,6 +356,8 @@ impl<'d> Typer<'d> {
                 if let Some(value) = value {
                     self.kept = Read::Caller;
                     let result = self.variants.result.clone();
+                    let place = self.result.clone();
+                    self.whole_typed(value, place.as_ref());
                     let ty = self.at(value, result.as_ref());
                     self.store_result(value, &ty);
                 }
