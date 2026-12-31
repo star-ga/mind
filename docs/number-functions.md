@@ -32,7 +32,8 @@ than 64 bits is widened to `i64`, and the result is an `i64`.
 
 So a smaller place takes the result only where it holds each argument: `let a: u8 = max(x, 2)` with a
 `u8` `x`. With an `i64` in it, and for each `pow` that is not written with two numbers, it is refused
-(`E2001`), as each other `i64` is: write `max(n, 2) as u8` for the low bits.
+(`E2001`), as each other `i64` is: write `max(n, 2) as u8` for the low bits. `abs` and `gcd` of an `i8`
+need more than an `i8`, for they give 128 for -128: `let a: i16 = abs(x)`.
 
 These calls are refused:
 
