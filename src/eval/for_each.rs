@@ -24,6 +24,10 @@ const FIXED: &str = "values of a fixed array";
 /// The read of a byte at an address.
 const LOAD_BYTE: &str = "__mind_load_i8";
 
+/// Why an element of a list that a map gives is not read (see `release_0108`).
+pub(super) const UNSEEN: &str = "element of a list that a map gives, in a program with a record at \
+                                 the place of one of another layout (see the warning)";
+
 /// The function that reads the number of rounds, the owner of the hidden name that a round reads at
 /// its index, and the owner of the loop variable.
 pub(super) fn rounds(

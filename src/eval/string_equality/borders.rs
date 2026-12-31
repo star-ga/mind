@@ -145,7 +145,7 @@ pub(super) fn named(fact: &Fact) -> Option<String> {
         }
         Fact::Vec(_) => "the type `Vec`".to_string(),
         Fact::Map(..) => "a map".to_string(),
-        Fact::Enums | Fact::Mixed => "two types".to_string(),
+        Fact::Enums | Fact::Mixed(_) => "two types".to_string(),
         Fact::Tuple(..) => "a tuple".to_string(),
         Fact::Sum(..) => "an `Option` or a `Result`".to_string(),
         // The elements of a tensor and of `bytes` are `Never`: a tensor has operators of its own,
@@ -334,9 +334,7 @@ impl Decls {
 
     /// The function that holds the values at a wrong place which were found last.
     pub(super) fn own_misplaced(&self, owner: Option<&str>) {
-        let mut found = self.misplaced.borrow_mut();
-        let new = found.values_mut().filter(|r| r.function.is_none());
-        new.for_each(|refused| refused.function = owner.map(str::to_string));
+        self.misplaced.borrow_mut().own(owner);
     }
 
     /// The refusal of `node` itself, when it is a border that its operand does not pass.

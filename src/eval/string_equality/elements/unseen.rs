@@ -8,17 +8,23 @@
 //! known record. The value itself may be stored and handed on, and a cast gives the number of an
 //! enum value.
 
+use std::collections::BTreeSet;
+
 use crate::ast::Node;
 #[cfg(feature = "cross-module-imports")]
 use crate::project::std_struct_schema::choices;
 use crate::project::std_struct_schema::unseen_parts;
 
 use super::super::borders::{is_struct, plain, refused};
-use super::super::facts::{Decls, Env, Fact, Units};
+use super::super::facts::{Decls, Env, Fact, Units, join};
 #[cfg(feature = "cross-module-imports")]
 use super::super::kinds::{Aside, By};
 use super::super::misfit::shown;
 use super::super::{Refused, RefusedKind};
+use super::same_layout::{MANY, OTHER, holds_record};
+
+/// The most records that a value of several types names.
+const NAMED: usize = 4;
 
 /// Is `name` the name of such a record?
 pub(in super::super) fn is_unseen(name: &str) -> bool {
@@ -28,13 +34,17 @@ pub(in super::super) fn is_unseen(name: &str) -> bool {
 /// The fact of a value that is `a` on one path and `b`, of another kind, on the other one: where one
 /// of them is such a record, nobody can tell what it is, and a read of it is refused.
 pub(in super::super) fn of_two(a: Fact, b: Fact) -> Fact {
+    if let Some(list) = one_list(&a, &b) {
+        return list;
+    }
     let (one, other) = if first_own(&a).is_some() {
         (a, b)
     } else {
         (b, a)
     };
     let Some((written, _)) = first_own(&one).and_then(unseen_parts) else {
-        return Fact::Mixed;
+        let ways = [&one, &other].into_iter().flat_map(records);
+        return Fact::Mixed(few(ways.map(str::to_string).collect()));
     };
     match &other {
         // It is one of the types that the name may mean.
@@ -45,6 +55,73 @@ pub(in super::super) fn of_two(a: Fact, b: Fact) -> Fact {
         }
         _ => without_number(one),
     }
+}
+
+/// The one list that `a` and `b` are. A `Vec<T>` and an `array<T>` hold their elements in the same
+/// way. A list whose type says no element, beside one with records, may hold any record.
+fn one_list(a: &Fact, b: &Fact) -> Option<Fact> {
+    let of_std = |fact: &Fact, std: &str| matches!(fact, Fact::Record(name) if name == std);
+    let (list, open) = match (a, b) {
+        (Fact::Elems(x, _) | Fact::Vec(x), Fact::Elems(y, _) | Fact::Vec(y)) => {
+            return Some(Fact::Vec(Box::new(join((**x).clone(), (**y).clone()))));
+        }
+        (list @ (Fact::Elems(..) | Fact::Vec(_)), open)
+        | (open, list @ (Fact::Elems(..) | Fact::Vec(_)))
+            if of_std(open, "std.vec.Vec") =>
+        {
+            (list, open)
+        }
+        (map @ Fact::Map(..), open) | (open, map @ Fact::Map(..))
+            if of_std(open, "std.map.Map") =>
+        {
+            (map, open)
+        }
+        _ => return None,
+    };
+    let empty = matches!(list, Fact::Elems(of, _) | Fact::Vec(of) if **of == Fact::Never);
+    let one = if empty || holds_record(list) {
+        open
+    } else {
+        list
+    };
+    Some(one.clone())
+}
+
+/// The records that a value with `fact` is itself, on one path or on every one, and [`OTHER`] for a
+/// list, a map, a tuple or a tagged value.
+fn records(fact: &Fact) -> impl Iterator<Item = &str> {
+    let (one, ways) = match fact {
+        Fact::Record(name) => (Some(name.as_str()), None),
+        Fact::Mixed(ways) => (None, Some(ways)),
+        Fact::Elems(..) | Fact::Vec(_) | Fact::Map(..) | Fact::Tuple(..) | Fact::Sum(..) => {
+            (Some(OTHER), None)
+        }
+        _ => (None, None),
+    };
+    one.into_iter()
+        .chain(ways.into_iter().flatten().map(String::as_str))
+}
+
+/// `ways`, or [`MANY`] for more than [`NAMED`] records: each new name costs one more walk.
+fn few(ways: BTreeSet<String>) -> BTreeSet<String> {
+    match ways.contains(MANY) || ways.len() > NAMED {
+        true => BTreeSet::from([MANY.to_string()]),
+        false => ways,
+    }
+}
+
+/// The names of `ways`, of the module `owner`, as any module writes them. One that nobody else can
+/// write is another type there.
+#[cfg(feature = "cross-module-imports")]
+pub(in super::super) fn pinned(ways: BTreeSet<String>, owner: &str) -> BTreeSet<String> {
+    let pin = |way: String| match way.as_str() {
+        OTHER | MANY => way,
+        _ => match super::super::facts::enums::pin_records(Fact::Record(way), owner) {
+            Some(Fact::Record(name)) => name,
+            _ => OTHER.to_string(),
+        },
+    };
+    ways.into_iter().map(pin).collect()
 }
 
 /// Such a record as a value without a number: it stands as an enum with values, which has no cast

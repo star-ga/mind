@@ -12,8 +12,8 @@
 //! Gate: `cargo test --no-default-features --features
 //!        "mlir-build std-surface cross-module-imports" --test std_parts_side_by_side_run`
 
+#![cfg(unix)]
 #![cfg(all(
-    unix,
     feature = "mlir-build",
     feature = "std-surface",
     feature = "cross-module-imports"

@@ -5,8 +5,10 @@
 //! A bare type name with several meanings in the program, where one of them is an alias or an enum,
 //! or comes through a `pub import`: each module reads its own meaning, or the read is refused.
 
-use super::unseen_names::row;
-use crate::common::project_parity::{Modules, Outcome, build_outcome, can_build};
+use super::unseen_names::{row, warned};
+use crate::common::project_parity::{
+    Modules, Outcome, assert_unread_element, assert_unread_own, build_outcome, can_build,
+};
 
 const OWN: &str = "struct P { x: i64, y: i64 }\nfn gx(p: P) -> i64 { return p.x; }\n";
 
@@ -78,6 +80,22 @@ fn an_alias_that_a_module_does_not_see_is_not_the_record_of_the_reader() {
                 let main = format!("import ka;\nimport kz;\n{OWN}fn score() -> i64 {{ {read} }}\n");
                 let modules: Modules = &[("ka", &ka), ("kc", &kc), ("kd", KD), ("kz", KZ)];
                 let stem = format!("alias_{of}_{seen}_{place}");
+                match (seen, place) {
+                    ("unseen", _) => {}
+                    (_, "argument") => {
+                        warned(&stem, &main, modules, 20);
+                        continue;
+                    }
+                    (_, "push") => {
+                        assert_unread_element(&stem, &main, modules, Some(10));
+                        continue;
+                    }
+                    (_, "payload") => {
+                        assert_unread_own(&stem, &main, modules, Some(10));
+                        continue;
+                    }
+                    _ => {}
+                }
                 let (want, says) = match seen {
                     "unseen" => (None, UNSEEN),
                     _ => (right, &[][..]),
@@ -106,13 +124,11 @@ fn a_result_type_is_the_record_behind_the_alias() {
                 "import kz;\n{OWN}fn score() -> i64 {{ let r = kz.q(); return {read}; }}\n"
             );
             let modules: Modules = &[("kc", &kc), ("kd", KD), ("kz", &kz)];
-            row(
-                &format!("alias_result_{of}_{name}"),
-                &main,
-                modules,
-                Some(10),
-                &[],
-            );
+            let stem = format!("alias_result_{of}_{name}");
+            match name {
+                "list" => assert_unread_own(&stem, &main, modules, Some(10)),
+                _ => row(&stem, &main, modules, Some(10), &[]),
+            }
         }
     }
 }
@@ -355,13 +371,7 @@ fn an_alias_of_the_module_stands_before_an_imported_record() {
     let ka = "import kc;\npub struct W { x: i64, a: i64, y: i64 }\npub type P = W;\n\
         pub fn mk() -> P { return W { a: 1, x: 10, y: 3 }; }\n\
         pub fn lw() -> array<P> { return [W { a: 1, x: 5, y: 3 }]; }\n";
-    row(
-        "own_alias",
-        &main,
-        &[("ka", ka), ("kc", &kc)],
-        Some(105),
-        &[],
-    );
+    assert_unread_own("own_alias", &main, &[("ka", ka), ("kc", &kc)], Some(105));
     let main = "import ka;\nfn score() -> i64 { return ka.one(7) + 1; }\n";
     let ka = "import kc;\npub type P = i64;\npub fn one(a: P) -> P { return a; }\n";
     row("own_number", main, &[("ka", ka), ("kc", &kc)], Some(8), &[]);

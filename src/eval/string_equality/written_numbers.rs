@@ -14,7 +14,6 @@
 //! pattern stays refused: a guess would take the wrong arm without a word.
 
 use std::collections::BTreeMap;
-use std::rc::Rc;
 
 use super::borders::plain;
 use super::facts::typed::Args;
@@ -78,7 +77,7 @@ fn number_key() -> String {
 pub(super) fn note_number_given(env: &mut Env, others: Option<&Fact>) {
     if let Some(fact) = others.cloned() {
         let (site, shape) = (None, None);
-        Rc::make_mut(env).insert(number_key(), Bound { fact, site, shape });
+        env.insert(number_key(), Bound { fact, site, shape });
     }
 }
 
@@ -135,7 +134,7 @@ impl Decls {
     /// Note a value with `fact` that a function of std or raw memory takes as an integer.
     pub(super) fn note_kept(&self, fact: &Fact) {
         match fact {
-            Fact::Unknown | Fact::Any | Fact::Enums | Fact::Mixed => self.keep(UNSEEN, false),
+            Fact::Unknown | Fact::Any | Fact::Enums | Fact::Mixed(_) => self.keep(UNSEEN, false),
             Fact::Sum(some, other, _) => [some, other].iter().for_each(|of| self.note_kept(of)),
             Fact::Tuple(parts, _) => parts.iter().for_each(|of| self.note_kept(of)),
             fact => {

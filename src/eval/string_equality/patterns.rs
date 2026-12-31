@@ -177,6 +177,8 @@ impl Decls {
         let mut pending = vec![(pattern, fact, false)];
         while let Some((pattern, fact, held)) = pending.pop() {
             match pattern {
+                // The parser gives a bare `None` as the name of a binding.
+                Pattern::Ident(name) if name == "None" && matches!(fact, Fact::Sum(..)) => {}
                 Pattern::Ident(name) => {
                     self.bind_site(env, name, fact, false, says.clone());
                     if held {
@@ -212,10 +214,8 @@ impl Decls {
                 }
                 let payload = self.pattern_payload(path, fact);
                 let of = |i| payload.as_ref().map(|p| self.payload_fact(p, i));
-                let parts = args.iter().enumerate();
-                parts
-                    .map(|(i, arg)| (arg, of(i).unwrap_or(Fact::Unknown)))
-                    .collect()
+                let part = |(i, arg)| (arg, of(i).unwrap_or(Fact::Unknown));
+                args.iter().enumerate().map(part).collect()
             }
             Pattern::EnumStruct { path, fields } => {
                 let payload = self.pattern_payload(path, fact);

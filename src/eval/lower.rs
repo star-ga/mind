@@ -1294,12 +1294,12 @@ pub(super) fn lower_to_ir_inner(module: &ast::Module, context: &mut LoweringCont
         let refusal = || super::second_list_name::refusal(module);
         context.refusal = context.refusal.or_else(refusal);
     }
-    // Run the owning AST prepass before lower_expr's recursive stack.  The
-    // prepass also normalizes proven string equality, while this call retains
-    // the same signature and outgoing argument area as the collection-only
-    // path that established the Windows debug-stack baseline.
+    // Run the owning AST prepass, which also normalizes proven string equality, before
+    // lower_expr's recursive stack.
     #[cfg(feature = "std-surface")]
     let preprocessed = preprocess_collection_mutations(module);
+    #[cfg(feature = "std-surface")]
+    let _elements = super::struct_resolver::release_0108::enter();
     #[cfg(feature = "std-surface")]
     let module = preprocessed.as_ref().unwrap_or(module);
     #[cfg(feature = "std-surface")]
@@ -1535,7 +1535,7 @@ pub(super) fn lower_to_ir_inner(module: &ast::Module, context: &mut LoweringCont
         // The builder (readonly `struct_resolver.rs`) returns a std-hashed
         // map; re-collect once into the Fx-hashed table so the many per-node
         // probes below hash fast. Same (key, value) set — no output change.
-        crate::eval::struct_resolver::build_field_access_types(module)
+        crate::eval::struct_resolver::lowering_types(module)
             .into_iter()
             .collect()
     } else {
@@ -3346,7 +3346,7 @@ fn let_rhs_collection_track(
     // resolves. Only fires when the receiver is statically known to be a string.
     if let ast::Node::MethodCall {
         receiver, method, ..
-    } = value
+    } = super::int_types::unwritten(value)
     {
         if field_access::receiver_is_string(receiver, ir, struct_env, receiver_types) {
             let word = field_access::word_at(receiver, ir, struct_env, receiver_types);
@@ -3370,7 +3370,7 @@ fn let_rhs_collection_track(
             // Resolve the receiver map's declared `map<K, V>` type: a struct map
             // FIELD (`n.edges.get`) or a module-level const map
             // (`BACKEND_AVAILABILITY.get`).
-            let map_ty: Option<TypeAnn> = match receiver.as_ref() {
+            let map_ty: Option<TypeAnn> = match super::int_types::unwritten(receiver) {
                 ast::Node::FieldAccess {
                     receiver: obj,
                     field,
@@ -7838,12 +7838,9 @@ pub(super) fn lower_expr_inner(
             ) {
                 return value;
             }
-            // `arr[i]` on a vec-sentinel (`array<T>`) receiver → std.vec
-            // `vec_get` (the receiver is an i64 heap handle, not a const array,
-            // so the `ArrayLoad` LUT path below would misinterpret it).
-            // The vec-sentinel receiver may be an Ident (`arr[i]`) OR a struct
-            // FIELD of `array<T>` (`b.items[i]`) — `receiver_collection_sentinel`
-            // resolves both. A const-array Ident keeps the `ArrayLoad` path below.
+            // `arr[i]` on a name or a struct field with a list → `vec_get` of std.vec: the receiver
+            // is a heap handle, which the `ArrayLoad` path below would misinterpret. A constant
+            // array keeps that path.
             #[cfg(feature = "std-surface")]
             if let Some(read) = for_each::element_read(receiver, ir, struct_env, receiver_types) {
                 // Recover the declared element type BEFORE `lower_expr` reborrows
@@ -7866,10 +7863,12 @@ pub(super) fn lower_expr_inner(
                 }
                 return dst;
             }
-            // `v[i]` on a fixed `bytes[N]` buffer (a raw stride-1 byte buffer
-            // behind an i64 address) → `__mind_load_i8(base + i)` (zero-extends
-            // the byte to i64), checked against N. The `ArrayLoad` fallthrough
-            // below would emit `tensor.extract` on the i64 handle.
+            #[cfg(feature = "std-surface")]
+            if super::struct_resolver::release_0108::is_unseen(receiver) {
+                lower_entry::refuse(context, for_each::UNSEEN, node.span());
+                return ir.fresh();
+            }
+            // `v[i]` on a fixed `bytes[N]` buffer → `__mind_load_i8(base + i)`, checked against N.
             #[cfg(feature = "std-surface")]
             if let Some(byte) = byte_index::lower_access(
                 (receiver, index, None),
@@ -8376,8 +8375,8 @@ pub(super) fn lower_expr_inner(
                         None => t,
                     };
                     let fn_name = format!("{}_{}", unmarked(bare_t).to_lowercase(), method_lc);
-                    if t == ARRAY_VEC_SENTINEL && program_method::is_missing(&fn_name, args, *span)
-                    {
+                    // The function of a list, or of a record that another module declares.
+                    if program_method::is_missing(t, &fn_name, args, *span) {
                         return sum_types::refuse_unresolved_method(ir, context, method, span);
                     }
                     let fn_name = crate::project::link_names::method_call(fn_name, t);

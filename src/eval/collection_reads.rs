@@ -25,7 +25,7 @@ use super::{
 };
 
 #[path = "rebound_lets.rs"]
-mod rebound;
+pub(super) mod rebound;
 
 /// The function that `node` calls: by its name, or as a method of the record of its receiver.
 pub(super) fn target(node: &ast::Node, types: &FieldAccessTypes) -> Option<(String, Span)> {

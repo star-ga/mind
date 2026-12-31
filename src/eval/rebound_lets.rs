@@ -41,7 +41,7 @@ pub(super) fn doubted_lets<'a>(def: &'a FnDefData, weak: &mut BTreeSet<(usize, u
 }
 
 /// The names that `node` binds in its function.
-fn bound_names<'a>(node: &'a Node, f: &mut dyn FnMut(&'a str)) {
+pub(crate) fn bound_names<'a>(node: &'a Node, f: &mut dyn FnMut(&'a str)) {
     match node {
         Node::Let { name, .. } => f(name),
         Node::For { var, .. } | Node::ForEach { var, .. } => f(var),

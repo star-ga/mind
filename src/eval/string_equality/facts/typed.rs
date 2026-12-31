@@ -73,7 +73,7 @@ impl Fact {
             | Fact::Enum(..)
             | Fact::Pointer(_)
             | Fact::Enums
-            | Fact::Mixed => self,
+            | Fact::Mixed(_) => self,
             _ => Fact::MaybeStr,
         }
     }
@@ -119,6 +119,7 @@ impl Decls {
                 }
                 self.enum_fact(&n).unwrap_or_else(|| {
                     if self.knows_struct(&n) || is_unseen(&n) {
+                        self.note_bare_name(ty, &n);
                         Fact::Record(n)
                     } else {
                         // A type parameter, or a name that is refused at its declaration.

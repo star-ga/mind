@@ -19,6 +19,8 @@
 ))]
 
 mod common;
+#[path = "map_methods_run/new_map.rs"]
+mod new_map;
 use common::project_parity::{assert_build, assert_refused};
 
 const HEAD: &str = "import std.map;\nimport std.string;\nstruct P { x: i64 }\nstruct Q { a: f64, x: i64 }\n\
@@ -99,7 +101,7 @@ fn each_method_gives_its_type() {
         (
             "records",
             "let mut m: map<i64, P> = {};\n m.insert(1, P { x: 1 });\n let mut p: P = m.get(1);\n \
-             p.x = 7;\n let mut s: i64 = 0;\n for v in m.values() { s += v.x; }\n \
+             p.x = 7;\n let mut s: i64 = 0;\n for k in m.keys() { let v: P = m.get(k); s += v.x; }\n \
              if s == 7 { return 1; }\n return 0;",
         ),
         (
@@ -261,5 +263,80 @@ fn another_type_is_refused() {
             &[],
             &[needle],
         );
+    }
+}
+
+/// The map of each row is a field, so nothing beside `get` says what a value is.
+const FIELDS: &str = "struct P { x: i64, y: i64 }\n\
+    struct H { l: map<i64, array<i64>>, p: map<i64, array<P>>, s: map<i64, array<string>>, \
+    m: map<i64, map<i64, i64>>, t: map<i64, string>, o: map<string, array<i64>> }\n\
+    fn mk() -> H {\n\
+    let l0: array<i64> = [4, 20]; let mut l: map<i64, array<i64>> = map_new(); l.insert(1, l0);\n\
+    let p0: array<P> = [P { x: 20, y: 7 }]; let mut p: map<i64, array<P>> = map_new(); p.insert(1, p0);\n\
+    let s0: array<string> = [\"ab\", \"cde\"]; let mut s: map<i64, array<string>> = map_new(); s.insert(1, s0);\n\
+    let m0: map<i64, i64> = {5: 20}; let mut m: map<i64, map<i64, i64>> = map_new(); m.insert(1, m0);\n\
+    let mut t: map<i64, string> = map_new(); t.insert(1, \"abc\");\n\
+    let o0: array<i64> = [20]; let mut o: map<string, array<i64>> = map_new(); o.insert(\"k\", o0);\n\
+    return H { l: l, p: p, s: s, m: m, t: t, o: o };\n}\n";
+
+/// Release 0.10.8 built each of these with this value. The type of a map stands beside its name and
+/// beside the whole call, and a `let` of that call had no type for a time.
+#[test]
+fn a_name_for_a_collection_out_of_a_map_field_keeps_its_type() {
+    let rows = [
+        ("list_index", "let v = h.l.get(1); return v[1];", 20),
+        ("list_length", "let v = h.l.get(1); return v.length;", 2),
+        ("list_len", "let v = h.l.get(1); return v.len();", 2),
+        ("list_get", "let v = h.l.get(1); return v.get(1);", 20),
+        (
+            "list_push",
+            "let mut v = h.l.get(1); v.push(9); return v[2] + v.length;",
+            12,
+        ),
+        ("list_pop", "let mut v = h.l.get(1); return v.pop();", 20),
+        (
+            "list_each",
+            "let v = h.l.get(1); let mut n = 0; for e in v { n = n + e; } return n;",
+            24,
+        ),
+        ("record_length", "let v = h.p.get(1); return v.length;", 1),
+        (
+            "record_let",
+            "let v = h.p.get(1); let e: P = v[0]; return e.x;",
+            20,
+        ),
+        (
+            "text_index",
+            "let v = h.s.get(1); let e: string = v[1]; return e.len();",
+            3,
+        ),
+        ("text_length", "let v = h.s.get(1); return v.length;", 2),
+        ("map_length", "let v = h.m.get(1); return v.length;", 1),
+        ("map_get", "let v = h.m.get(1); return v.get(5);", 20),
+        (
+            "map_has",
+            "let v = h.m.get(1); if v.contains_key(5) { return 1; } return 0;",
+            1,
+        ),
+        ("string", "let v = h.t.get(1); return v.len();", 3),
+        ("string_key", "let v = h.o.get(\"k\"); return v[0];", 20),
+    ];
+    for (name, body, value) in rows {
+        let ways = [
+            (
+                "local",
+                format!("fn score() -> i64 {{ let h = mk(); {body} }}\n"),
+            ),
+            (
+                "given",
+                format!(
+                    "fn of(h: H) -> i64 {{ {body} }}\nfn score() -> i64 {{ return of(mk()); }}\n"
+                ),
+            ),
+        ];
+        for (way, text) in ways {
+            let program = format!("import std.map;\nimport std.string;\n{FIELDS}{text}");
+            assert_build(&format!("map_field_{name}_{way}"), &program, &[], value);
+        }
     }
 }

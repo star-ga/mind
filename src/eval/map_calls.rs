@@ -11,6 +11,7 @@ use super::{
     collection_sentinel_for_ty, lower_entry,
 };
 use crate::ast::{Node, Span, TypeAnn};
+use crate::eval::struct_resolver::release_0108;
 use crate::ir::{IRModule, Instr, ValueId};
 
 const UNTYPED: &str = "method of a map or a set whose type is not known (bind the value to a name \
@@ -26,12 +27,14 @@ pub(super) fn lower(
     lower: impl Fn(&Node, &mut IRModule, &mut LoweringContext) -> ValueId,
 ) -> Option<ValueId> {
     // The integer pass writes the type beside each receiver that it knows.
+    let whole = receiver;
     let (receiver, of, typed) = match receiver {
         Node::As { expr, ty, .. } if matches!(ty, TypeAnn::Generic { .. }) => {
-            (&**expr, collection_sentinel_for_ty(ty), true)
+            (&**expr, collection_sentinel_for_ty(ty), Some(ty))
         }
-        _ => (receiver, sentinel, false),
+        _ => (receiver, sentinel, None),
     };
+    let (typed, plain) = (typed.is_some(), typed.is_none_or(release_0108::is_plain));
     let (kind, text) = match of? {
         MAP_SENTINEL => ("map", false),
         MAP_STR_SENTINEL => ("map", true),
@@ -42,6 +45,10 @@ pub(super) fn lower(
     let found = map_methods::method(kind, method)?;
     if found.added && !typed && map_methods::is_own(kind, method, args.len()) {
         return None;
+    }
+    if release_0108::is_on() && (found.added && !plain || release_0108::is_unseen(whole)) {
+        lower_entry::refuse(context, UNTYPED, span);
+        return Some(ir.fresh());
     }
     // An insert and a count need the kind of the keys only.
     let free = !found.added && matches!(found.gives, Gives::Number | Gives::Same);

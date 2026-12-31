@@ -228,6 +228,9 @@ fn cdylib_has_no_undefined_mind_symbols() {
         // Same class: the pool holds address space back while it starts a thread.
         "mmap",
         "munmap",
+        // `print` waits for room where a pipe with a slow reader took a part of the text. POSIX
+        // file I/O like `write` above: it changes when the bytes go out, never which ones.
+        "poll",
     ];
 
     for sym_line in &undefined {

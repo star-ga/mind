@@ -337,22 +337,22 @@ fn a_right_value_stays() {
     }
 }
 
-/// A written number is the address of no value: the first read of it would end the program with a
-/// memory fault. The null and a mark of -1 stay, see `null_as_option` and `null_as_string`.
+/// A written number is the address of no value: a read is refused, else there is a warning.
 #[test]
 fn a_written_number_in_the_place_of_an_address_is_refused() {
-    for (name, ty, form) in [
-        ("option", "Option<i64>", "write `Some(x)` or `None`"),
-        ("result", "Result<i64, i64>", "[E2001]"),
-        ("string", "string", "write the text in quotes"),
+    let option = "match o { Some(x) => x, None => 0 }";
+    let result = "match o { Ok(x) => x, Err(e) => e }";
+    for (ty, form, read) in [
+        ("Option<i64>", "write `Some(x)` or `None`", option),
+        ("Result<i64, i64>", "[E2001]", result),
+        ("string", "write the text in quotes", "o.length"),
     ] {
-        let program = format!("fn score() -> i64 {{ let o: {ty} = 5; return 1; }}");
-        assert_refused(
-            &format!("layout_right_number_{name}"),
-            &program,
-            &[],
-            &["[E2001]", form],
-        );
+        let program = |end: &str| format!("fn score() -> i64 {{ let o: {ty} = 5; return {end}; }}");
+        let stem = format!("right_number_{}", &ty[..6]);
+        assert_refused(&stem, &program(read), &[], &["[E2001]", form]);
+        let (status, log) = check(&format!("{stem}_check"), &program("1"), &[]);
+        assert!(status == 0 && log.contains("value_change"), "{stem}: {log}");
+        assert_both(&format!("{stem}_unread"), &program("1"), &[], 1);
     }
 }
 

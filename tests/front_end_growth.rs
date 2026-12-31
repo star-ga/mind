@@ -15,6 +15,8 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 use std::fmt::Write;
 
+use libmind::diagnostics::{Diagnostic, Severity};
+
 struct Counting;
 
 thread_local! {
@@ -47,15 +49,22 @@ fn counted<T>(work: impl FnOnce() -> T) -> (T, usize) {
     (value, COUNT.get() - before)
 }
 
-/// The allocations of the check and of the lowering of `source`.
-fn cost(source: &str) -> [usize; 2] {
+/// The allocations of the check and of the lowering of `source`, and whether both take it. A
+/// warning is no refusal.
+fn work(source: &str) -> ([usize; 2], bool) {
     let module = libmind::parser::parse(source).expect("the program parses");
     let (found, check) =
         counted(|| libmind::type_checker::check_module_types(&module, source, &Default::default()));
-    assert!(found.is_empty(), "{found:?}");
+    let refused = |one: &Diagnostic| one.severity == Severity::Error;
     let (ir, lower) = counted(|| libmind::eval::lower_to_ir(&module));
-    ir.expect("the program lowers");
-    [check, lower]
+    ([check, lower], !found.iter().any(refused) && ir.is_ok())
+}
+
+/// [`work`] of a program that both take.
+fn cost(source: &str) -> [usize; 2] {
+    let (cost, taken) = work(source);
+    assert!(taken, "refused: {source}");
+    cost
 }
 
 /// How many times the work of `n` parts the work of `4 * n` parts is, for the check and for the
@@ -136,6 +145,41 @@ fn branches(n: usize) -> String {
     format!("fn main() -> i64 {{\n    let mut s: i64 = 0;\n{locals}{ifs}    return s;\n}}\n")
 }
 
+/// Each line writes a record where another one of the same layout is declared: a build says so.
+fn records_of_another_type(n: usize) -> String {
+    let lines = repeated(n, |out, i| {
+        writeln!(out, "    let q{i} = B {{ x: s }};\n    s = s + of(q{i});").unwrap();
+    });
+    format!(
+        "struct A {{ x: i64 }}\nstruct B {{ x: i64 }}\nfn of(a: A) -> i64 {{\n    return a.x;\n}}\n\
+         fn main() -> i64 {{\n    let mut s: i64 = 0;\n{lines}    return s;\n}}\n"
+    )
+}
+
+/// One such line, and a `match` and a loop for each part.
+fn arms_beside_a_record_of_another_type(n: usize) -> String {
+    let lines = repeated(n, |out, i| {
+        writeln!(
+            out,
+            "    let o{i} = Some({i});\n    s = s + match o{i} {{\n        Some(e) => e,\n        \
+             None => 0,\n    }};\n    for e in [s, 1] {{\n        s = s + e;\n    }}"
+        )
+        .unwrap();
+    });
+    format!(
+        "struct A {{ x: i64 }}\nstruct B {{ x: i64 }}\nfn of(a: A) -> i64 {{\n    return a.x;\n}}\n\
+         fn main() -> i64 {{\n    let mut s: i64 = of(B {{ x: 1 }});\n{lines}    return s;\n}}\n"
+    )
+}
+
+/// A field behind `n` steps into lists, which no declaration names.
+fn steps(n: usize, step: &str) -> String {
+    format!(
+        "struct P {{ x: i64, y: i64 }}\nfn of(v: array<P>) -> i64 {{\n    return v{}.y;\n}}\n",
+        step.repeat(n)
+    )
+}
+
 /// The allocations of one compile of `source` when the tables of std are made.
 fn compiled(source: &str) -> usize {
     let compile = || libmind::compile_source(source, &Default::default());
@@ -183,30 +227,78 @@ fn four_times_the_locals_and_the_branches_take_about_four_times_the_work() {
     within("branches", branches, 100, [500, 500]);
 }
 
+#[test]
+fn four_times_the_records_of_another_type_take_about_four_times_the_work() {
+    within(
+        "records of another type",
+        records_of_another_type,
+        100,
+        [500, 500],
+    );
+}
+
+#[test]
+fn four_times_the_arms_beside_such_a_record_take_about_four_times_the_work() {
+    within(
+        "arms beside a record of another type",
+        arms_beside_a_record_of_another_type,
+        50,
+        [500, 500],
+    );
+}
+
+/// No declaration names the types on these ways, so both phases refuse them. The work may grow with
+/// the square of the steps. Where each step asks two times, 8 steps more take 256 times the work.
+#[test]
+fn a_longer_way_to_a_field_does_not_double_with_each_step() {
+    let ways = [
+        "[0]",
+        ".a",
+        "[0].a",
+        ".get(0)",
+        ".get(0)[0]",
+        ".a.get(0)[0]",
+    ];
+    // The tables of std are made once for the process.
+    work(&steps(1, "[0]"));
+    for way in ways {
+        let steps_in_it = way.matches(['[', '.']).count();
+        let [small, large] = [8, 16].map(|all| work(&steps(all / steps_in_it, way)).0);
+        println!("{way}: 8 steps {small:?}, 16 steps {large:?}");
+        let ok = (0..2).all(|phase| large[phase] <= 4 * small[phase]);
+        assert!(ok, "{way}: 8 steps {small:?}, 16 steps {large:?}");
+    }
+}
+
 /// The work for a program of a few lines, in the build that a user has: the std surface is on.
 /// The mark is a fixed number and not the last release, so a step that a release brought is seen
 /// again in the next one. Whoever raises a mark says why at its line.
+///
+/// 30 Dec 2026: each mark is the exact count of this day. `check` keeps each parsed source for the
+/// build, 24 to 36 more in each program. It also asks which std modules another one gives on, about
+/// 10 more for the function and 60 for the layer. Release 0.10.8 took 5,384, 11,100, 9,330 and
+/// 10,294.
 #[test]
 fn a_small_program_stays_below_its_fixed_mark() {
     let marks = [
-        ("scalar", "1 + 2 * 3 - 4 / 2\n", 100),
+        ("scalar", "1 + 2 * 3 - 4 / 2\n", 126),
         (
             "function",
             "pub fn add(a: i64, b: i64) -> i64 { a + b }\n",
-            480,
+            482,
         ),
         (
             "matmul",
             "let a: Tensor[f32,(10,20)] = 1;\nlet b: Tensor[f32,(20,30)] = 1;\n\
              tensor.matmul(a, b)\n",
-            540,
+            518,
         ),
         (
             "mlp",
             "let input: Tensor[f32,(128,256)] = 0;\nlet weight: Tensor[f32,(256,128)] = 1;\n\
              let bias: Tensor[f32,(128)] = 0;\nlet m = tensor.matmul(input, weight);\n\
              let biased = m + bias;\ntensor.relu(biased)\n",
-            1330,
+            1357,
         ),
     ];
     let costs = marks.map(|(name, source, mark)| (name, compiled(source), mark));

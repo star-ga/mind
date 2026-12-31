@@ -128,7 +128,7 @@ impl Decls {
             None => root(receiver).filter(|name| {
                 let import =
                     || self.project_consts.contains_key(*name) || self.far_constant(name).is_some();
-                !env.contains_key(*name) && (self.constants.names.contains(*name) || import())
+                !env.contains_key(name) && (self.constants.names.contains(*name) || import())
             })?,
         };
         let fact = match self.value_fact(receiver, env) {

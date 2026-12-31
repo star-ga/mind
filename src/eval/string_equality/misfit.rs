@@ -235,7 +235,7 @@ impl Decls {
                 | Fact::Tuple(..)
                 | Fact::Sum(..)
                 | Fact::Enums
-                | Fact::Mixed,
+                | Fact::Mixed(_),
             ) => {
                 let text = format!("{number}, and this is a value of {}", named(fact)?);
                 Some((text, matches!(fact, Fact::Enum(..)) && most > 1))

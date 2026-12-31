@@ -80,6 +80,10 @@ impl Decls {
     /// be given.
     fn judge_other(&self, declared: &Fact, found: &Fact, value: &Node, most: Read) {
         let part = self.other_part(declared, found);
+        // The interpreter reads the right field: the rule of the names gives its warning.
+        if part.is_some() && self.reads_by_name() {
+            return;
+        }
         let ((declared, found), most) = match part {
             Some(part) => (part, most.min(Read::Warned)),
             None => ((declared, found), most),

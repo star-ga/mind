@@ -191,6 +191,7 @@ impl Decls {
         env: &Env,
         out: &mut Contradicted,
     ) {
+        self.note_store(function, args, env, out);
         let declared = std_method::declared(function);
         let types = declared.as_ref().map(|(params, _)| params.as_slice());
         if self.hands_over_str(types, args, env) {
@@ -284,7 +285,7 @@ impl Decls {
         );
         // The key is reversed, so this warning never hides a refusal at the same place.
         let at = (at.end(), at.start());
-        self.misplaced.borrow_mut().entry(at).or_insert(warning);
+        self.misplaced.borrow_mut().insert_new(at, warning);
     }
 
     /// Warn at a call `receiver.method(args)` that means the method of std where this file has a
@@ -342,7 +343,7 @@ impl Decls {
             text,
         );
         let at = (at.end(), at.start());
-        self.misplaced.borrow_mut().entry(at).or_insert(warning);
+        self.misplaced.borrow_mut().insert_new(at, warning);
     }
 
     /// [`Self::method_callee`] for the values that a method call hands over. `q.name()` reads the

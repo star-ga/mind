@@ -413,6 +413,20 @@ result, an element, a payload, a `let` with a written type and an assignment. Th
 name of the type decides, also in a list, a map, an `Option` and a list of lists.
 Another layout, a field of `A` with another kind, width or sign, at another place or missing, is
 `E2001` where a line that surely runs uses it, and else the warning `narrowing` until 0.11.
+The build takes an element without a name, `v[i].a`, `v[i].a = x` and `v[i].f()`, where a `let` writes
+the list out. For a parameter, a result, a field, a list that starts empty, and a list with a written
+type behind a `push` it is `E6009`, as in release 0.10.8, and so are `v.pop().a`, `m.get(k).a`,
+`m.get_or(k, x)` and `m.values()` of a map of records: a record of another layout can come into such a
+list on more ways than the check follows. `mindc check` does not see that line. A name is read:
+`let e: A = v[i];` for an `array<A>`, `let e: A = vec_get(v, i) as A;` for a `Vec<A>`, `for e in v`
+for both, and `for k in m.keys() { let e: A = m.get(k); }` for a map.
+It is `E2001` too where a line reads a field of one of two records of one name: a module writes the
+name of a record that two imported modules have, or that of your record without declaring one.
+`mindc test` reads a field by its name: it gives the right value, with the warning `narrowing`.
+`x as A` takes a value of the type `B` that begins with the fields of `A`: a program can keep records
+of several kinds as one short record. Where a field of `A` has another place in `B`, it is `E2001`.
+Where one has a value of another kind there, as a text for a number or a record with other fields,
+it gets the warning.
 With `struct A { a: i64, b: i64 }` and `struct B { b: i64, a: i64 }` a `B` is no `A`,
 and an `array<B>` is no `array<A>`: write `A { a: b.a, b: b.b }`. A text, a list, a float or a
 value of another enum is `E2001` there, and that warning where no line reads the place.
@@ -770,7 +784,7 @@ number made from it:
 - `E2016`: a cast from one of these types, but for an enum without a value in any variant to an
   integer type, and each cast to an enum. A plain enum has a cast to `f32` and `f64` too, and a
   number has a cast to it, but for a constant, or a `let` of one, that is the number of no variant
-  (`7 as E`), and for a float and a `bool`. The address
+  (`7 as E`), and for a float. A `bool` is 0 or 1 in such a cast. The address
   of a record has a cast to an integer of 64 bits (`p as i64`), but for an enum with a value in a
   variant, and an `i64` has one to a struct, but for a constant that is not 0. For
   another enum `-E::A as i64` is a minus on an enum (`E2005`): write `-(E::A as i64)`.

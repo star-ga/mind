@@ -72,10 +72,9 @@ struct Walk<'a> {
     words: BTreeSet<usize>,
 }
 
-/// Record equality nodes with two string operands, and every comparison that
-/// would compare string handles. Since assigned names are excluded for their
-/// whole declaration, branch-local facts never need an optimistic join. Beside
-/// them the numbers that the build writes into patterns.
+/// Record equality nodes with two string operands, and every comparison that would compare string
+/// handles. Since assigned names are excluded for their whole declaration, branch-local facts
+/// never need an optimistic join. Beside them the numbers that the build writes into patterns.
 pub(super) fn collect_targets(
     module: &Module,
     ordinals: &Ordinals,
@@ -86,13 +85,13 @@ pub(super) fn collect_targets(
     let runs = [module.items.as_slice()];
     let (targets, methods, mut refused, decls) = fixpoint(decls, ordinals, &runs);
     let numbers = decls.pattern_numbers.take();
+    decls.tell_lowering();
     by_declaration::add_refused(decls, ordinals, module, &mut refused);
     (targets, methods, refused, numbers)
 }
 
-/// Walk `runs` (statement lists of one module, each walked in order) until a
-/// walk records no slot the previous ones had not, starting from `decls`;
-/// the last walk's decisions and the final slots.
+/// Walk `runs` (statement lists of one module, each walked in order) until a walk records no slot
+/// the previous ones had not, starting from `decls`; the last walk's decisions and the final slots.
 pub(super) fn fixpoint<'a>(
     decls: Decls,
     ordinals: &'a Ordinals,
@@ -102,9 +101,8 @@ pub(super) fn fixpoint<'a>(
     (targets, methods, refused, decls)
 }
 
-/// As [`fixpoint`], also returning the element facts the last walk stores a
-/// contradicting value into: the module's own element stores, apart from
-/// the ones `decls` was seeded with.
+/// As [`fixpoint`], also returning the element facts the last walk stores a contradicting value
+/// into: the module's own element stores, apart from the ones `decls` was seeded with.
 pub(super) fn fixpoint_with_elements<'a>(
     mut decls: Decls,
     ordinals: &'a Ordinals,
@@ -147,6 +145,7 @@ impl<'a> Walk<'a> {
             walk.push_stmts(run, Env::default(), None);
         }
         walk.decls.misplaced.take();
+        walk.decls.forget_records();
         walk.decls.beside_floats.take();
         walk.decls.unfit.take();
         walk.decls.kept.take();
@@ -184,6 +183,7 @@ impl<'a> Walk<'a> {
         walk.flows.kept = walk.decls.kept.take();
         walk.decls.settle_followed(runs);
         walk.decls.settle_unread(runs);
+        walk.decls.settle_one_layout(runs);
         walk.decls.settle_floats();
         let misplaced = walk.decls.misplaced.take();
         walk.refused.extend(misplaced.into_values());

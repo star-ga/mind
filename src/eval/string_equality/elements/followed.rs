@@ -16,10 +16,13 @@ use crate::opt::fold::const_int;
 use crate::type_checker::nerve_walk::{self, any};
 
 use super::super::RefusedKind;
-use super::super::facts::{Bound, Decls, Env, Fact, fn_key};
+use super::super::facts::{Decls, Env, Fact, fn_key};
 use super::written;
 
 mod other_file;
+mod read_names;
+
+use read_names::{part, read_names};
 
 /// The start and the end of a value in the source.
 type At = (usize, usize);
@@ -128,20 +131,6 @@ fn variant(path: &str) -> &str {
 }
 
 impl<'a> Follow<'a> {
-    fn env(scope: &Scope<'a>) -> Env {
-        let bound = |fact: &Fact| Bound {
-            fact: fact.clone(),
-            site: None,
-            shape: None,
-        };
-        let names = scope.iter();
-        Rc::new(
-            names
-                .map(|(name, (_, fact))| (name.to_string(), bound(fact)))
-                .collect(),
-        )
-    }
-
     /// A line uses `value`.
     fn used(&mut self, value: Typed<'a>) {
         if let Value::Lost(places) = value.0 {
@@ -258,7 +247,7 @@ impl<'a> Follow<'a> {
             Node::Lit(..) => OPEN,
             Node::Paren(inner, _) => self.eval(inner, scope),
             Node::StructLit { name, fields, .. } => {
-                let env = Self::env(scope);
+                let env = read_names(node, scope);
                 let mut all = Vec::with_capacity(fields.len());
                 for field in fields {
                     let value = self.eval(&field.value, scope);
@@ -352,7 +341,7 @@ impl<'a> Follow<'a> {
                     });
                     if let Some(arm) = arm.filter(|arm| arm.guard.is_none()) {
                         if let Pattern::EnumVariant { path, args } = &arm.pattern {
-                            let mut inner = scope.clone();
+                            let mut inner = part(std::slice::from_ref(&arm.body), scope);
                             let known = self.far.is_none() || matches!(fact, Fact::Sum(..));
                             let facts = known.then(|| self.decls.parts_of(path, &fact));
                             let facts = facts.unwrap_or_default();
@@ -615,7 +604,7 @@ impl<'a> Follow<'a> {
                         Value::Parts(parts, _) if !leaves(line) => parts.len().min(8),
                         _ => 0,
                     };
-                    let mut inner = scope.clone();
+                    let mut inner = part(body, scope);
                     for key in 0..count {
                         let element = self.element(list.clone(), i64::try_from(key).ok());
                         inner.insert(var, element);
@@ -698,10 +687,9 @@ impl Decls {
 
     /// Refuse each warned record of `runs`, the statements of the module, that surely loses a value.
     pub(in super::super) fn settle_followed(&self, runs: &[&[Node]]) {
-        let later = |kind| matches!(kind, RefusedKind::ReadAs(false) | RefusedKind::TypeLater);
         let warned: BTreeSet<At> = {
             let all = self.misplaced.borrow();
-            let warned = all.iter().filter(|(_, found)| later(found.kind));
+            let warned = all.iter().filter(|(_, found)| self.may_lose(found.kind));
             warned.map(|(at, _)| *at).collect()
         };
         if warned.is_empty() {

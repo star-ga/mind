@@ -22,6 +22,7 @@ use crate::type_checker::nerve_walk;
 
 #[path = "collection_reads.rs"]
 mod reads;
+pub(crate) use reads::rebound::bound_names;
 pub(super) use reads::refuse_reads;
 #[cfg(feature = "cross-module-imports")]
 pub(crate) use reads::unread_ends;

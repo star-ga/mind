@@ -58,7 +58,7 @@ impl Decls {
     }
 
     /// Is `node` a list or a map with nothing in it?
-    fn starts_empty(&self, node: &Node, env: &Env) -> bool {
+    pub(super) fn starts_empty(&self, node: &Node, env: &Env) -> bool {
         match written(node) {
             Node::ArrayLit { elements, .. } => elements.is_empty(),
             Node::MapLit { entries, .. } => entries.is_empty(),

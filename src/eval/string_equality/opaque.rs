@@ -144,6 +144,7 @@ impl Decls {
             }
             return;
         }
+        self.note_store(callee, args, env, out);
         let types = self.opaque_types(callee);
         // `println(s)` writes the text and keeps nothing.
         if types.is_none()

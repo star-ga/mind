@@ -201,6 +201,21 @@ pub fn assert_native_equal_or_refused(stem: &str, main: &str, modules: Modules) 
 /// `mindc check` and the MLIR build refuse the program with `code`, `mindc test` and the native
 /// build refuse it too: no panic, no image.
 pub fn assert_wrong_program(stem: &str, main: &str, modules: Modules, code: &str) {
+    assert_no_build(stem, main, modules, code);
+    let (ok, log) = eval_passes(stem, main, modules, 0);
+    assert!(!ok, "{stem}: mindc test must refuse\n{log}");
+}
+
+/// A line reads a moved field of a record: `mindc check` and both builds refuse the program.
+/// `mindc test` reads a field by its name: it warns and gives `value`.
+pub fn assert_wrong_layout(stem: &str, main: &str, modules: Modules, value: i64) {
+    assert_no_build(stem, main, modules, "E2001");
+    let (ok, log) = eval_passes(stem, main, modules, value);
+    assert!(ok, "{stem}: mindc test must give {value}\n{log}");
+    assert!(log.contains("refused from 0.11 on"), "{stem}:\n{log}");
+}
+
+fn assert_no_build(stem: &str, main: &str, modules: Modules, code: &str) {
     let dir = write(stem, main, modules, 0);
     let check = Command::new(require_mindc())
         .args(["check", "main.mind"])
@@ -209,8 +224,37 @@ pub fn assert_wrong_program(stem: &str, main: &str, modules: Modules, code: &str
         .expect("spawn mindc check");
     let log = text(&check);
     assert!(log.contains(code), "{stem}: check must give {code}\n{log}");
-    let (ok, log) = eval_passes(stem, main, modules, 0);
-    assert!(!ok, "{stem}: mindc test must refuse\n{log}");
+    assert_no_image(stem, main, modules);
+}
+
+/// A line reads an element of which release 0.10.8 did not know the record, beside a record of
+/// another layout: `mindc check` warns, and each build refuses the read. `mindc test` reads a field
+/// by its name and gives `value`; `None` where it does not run the program.
+pub fn assert_unread_element(stem: &str, main: &str, modules: Modules, value: Option<i64>) {
+    assert_unread(stem, main, modules, value, true);
+}
+
+/// The same read with the record of its place: no warning, and each build refuses it too, because
+/// release 0.10.8 did not know the record of that element.
+pub fn assert_unread_own(stem: &str, main: &str, modules: Modules, value: Option<i64>) {
+    assert_unread(stem, main, modules, value, false);
+}
+
+fn assert_unread(stem: &str, main: &str, modules: Modules, value: Option<i64>, warned: bool) {
+    let later = "refused from 0.11 on";
+    let (status, log) = check(&format!("{stem}_check"), main, modules);
+    assert_eq!(status, 0, "{stem}: {log}");
+    assert_eq!(log.contains(later), warned, "{stem}: {log}");
+    assert_refused(stem, main, modules, &["E6009"]);
+    assert_no_image(stem, main, modules);
+    if let Some(value) = value {
+        let (ok, log) = eval_passes(stem, main, modules, value);
+        assert!(ok, "{stem}: mindc test must give {value}\n{log}");
+        assert_eq!(log.contains(later), warned, "{stem}:\n{log}");
+    }
+}
+
+fn assert_no_image(stem: &str, main: &str, modules: Modules) {
     for backend in ["mlir", "native"] {
         let (out, exe) = build_with(backend, write(stem, main, modules, 0));
         let log = text(&out);

@@ -89,7 +89,11 @@ fn bundle(dir: &Path) -> PathBuf {
     ] {
         for file in sources(folder) {
             let name = file.file_stem().unwrap().to_string_lossy();
-            all += &format!("=== {mark}/{name}\n{}", fs::read_to_string(&file).unwrap());
+            // deferred: the table should know the trap that the parser makes of `assert(false)`,
+            // stubbed because it is compiler text. Upgrade path: nlc_is_stop in nb_loop_stop.mind.
+            let program = fs::read_to_string(&file).unwrap();
+            let program = program.replace("assert(false)", "__mind_sys_exit_group(77)");
+            all += &format!("=== {mark}/{name}\n{program}");
         }
     }
     all += &format!("=== decisions\n{}", text("tests/loop_rules/decisions.tsv"));

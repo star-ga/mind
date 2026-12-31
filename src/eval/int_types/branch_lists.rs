@@ -10,6 +10,7 @@ use super::ty::{HOLE, Ty};
 use super::vec_element::grown;
 use super::{Engine, Typer};
 use crate::ast::{Literal, Node, TypeAnn};
+use crate::eval::struct_resolver::release_0108;
 
 /// What a loop over a name stops at whose array a branch or a block gave, and the form that builds.
 const GIVEN: &str = "loop over an array that an `if`, a `match` or a block gave to a name without a \
@@ -115,11 +116,15 @@ impl Typer<'_> {
 
     /// `v = [1, 2]` for a list `v` that grows, and a store of one in a field: the literal is a new
     /// list too, not a value of the written length, so a second name of `v` is the same list. Only
-    /// a `let` gives it that type.
+    /// a `let` gives it that type. Release 0.10.8 refused the list, and so does a program in which
+    /// it can take a record of another layout.
     pub(super) fn new_list(&mut self, place: &Ty, value: &mut Node) {
         let known = |args: &[TypeAnn]| !matches!(args, [TypeAnn::Named(of)] if of == HOLE);
         let list = match place.clone().or_i64() {
             Ty::Is(TypeAnn::Generic { name, args }) if name == "array" && known(&args) => {
+                if release_0108::is_on() && !args.iter().all(release_0108::is_plain) {
+                    return;
+                }
                 TypeAnn::Generic { name, args }
             }
             _ => return,

@@ -6,6 +6,10 @@
 //! operator, in each place that a list stands, for each type of a field. `a[i].m()` calls the
 //! method of that record. `Vec<T>` that a program writes is the list `array<T>`, with every
 //! method of it. Each program runs with both names.
+//!
+//! `mindc test` reads each of these rows. A build reads those that name their test as built and
+//! refuses the others, as release 0.10.8 did: a record of another layout can come into a list on
+//! more ways than the check can follow. A release that follows them all builds each row again.
 
 #![cfg(all(
     unix,
@@ -140,38 +144,65 @@ fn with(list: &str, source: &str) -> String {
     source.replace("LIST", list)
 }
 
-fn run(head: &str, rows: &[Row]) {
+/// Release 0.10.8 refused these with a text that has no code.
+#[rustfmt::skip]
+const NO_CODE: &[&str] = &[
+    "Vec_bool", "Vec_narrow", "Vec_unsigned", "Vec_list", "Vec_enum",
+    "Vec_each_list_of_a_borrow", "array_each_list_of_a_borrow",
+];
+
+/// The rows of `built` give their value, and each build refuses the others.
+fn run(head: &str, rows: &[Row], built: &[&str]) {
     for (stem, source, expected) in rows {
         for list in ["array", "Vec"] {
             let main = with(list, &format!("{head}{source}"));
-            assert_build(&format!("{list}_{stem}"), &main, &[], *expected);
+            let name = format!("{list}_{stem}");
+            if built.contains(&name.as_str()) {
+                assert_build(&name, &main, &[], *expected);
+            } else if NO_CODE.contains(&name.as_str()) {
+                assert_refused(&name, &main, &[], &["missing type information"]);
+            } else {
+                assert_refused(&name, &main, &[], &["E6009"]);
+            }
         }
     }
 }
 
 #[test]
 fn a_field_of_an_element_in_each_place() {
-    run(HEAD, PLACES);
+    let built = [
+        "array_literal",
+        "array_no_written_type",
+        "array_list_in_each_pass",
+    ];
+    run(HEAD, PLACES, &built);
 }
 
 #[test]
 fn a_store_in_a_field_of_an_element() {
-    run(HEAD, STORES);
+    run(HEAD, STORES, &[]);
 }
 
 #[test]
 fn a_field_of_each_type() {
-    run("", FIELDS);
+    #[rustfmt::skip]
+    let built = ["array_bool", "array_narrow", "array_unsigned", "array_list", "array_enum"];
+    run("", FIELDS, &built);
 }
 
 #[test]
 fn a_method_of_an_element() {
-    run(HEAD, METHODS);
+    run(HEAD, METHODS, &[]);
 }
 
 #[test]
 fn a_vec_with_a_written_element_is_a_list() {
-    run("", LISTS);
+    let refused = ["texts", "each_text_of_a_borrow", "each_list_of_a_borrow"];
+    let built = LISTS.iter().filter(|row| !refused.contains(&row.0));
+    let built = built.flat_map(|row| [format!("array_{}", row.0), format!("Vec_{}", row.0)]);
+    let built: Vec<String> = built.collect();
+    let built: Vec<&str> = built.iter().map(String::as_str).collect();
+    run("", LISTS, &built);
 }
 
 /// `mindc test` gives the values of a build. It refuses by name what it has not yet: `get`, `pop`,
@@ -223,7 +254,14 @@ fn a_list_of_another_module() {
             ("bare", BARE, 48),
             ("argument", ARGUMENT, 9),
         ] {
-            assert_build(&format!("{list}_{stem}"), main, modules, expected);
+            let name = format!("{list}_{stem}");
+            if stem == "argument" {
+                assert_build(&name, main, modules, expected);
+            } else {
+                assert_refused(&name, main, modules, &["E6009"]);
+                let (ok, log) = eval_passes(&name, main, modules, expected);
+                assert!(ok, "{name}: mindc test must give {expected}\n{log}");
+            }
         }
     }
 }
@@ -273,7 +311,8 @@ fn the_length_of_a_list_is_printed() {
     }
 }
 
-/// An index outside of the list stops the program, for a read and for a store.
+/// An index outside of the list stops the program, for a read and for a store. A build reads the
+/// element with a name, and refuses the two lines without one.
 #[test]
 fn an_index_outside_of_the_list_stops() {
     for (stem, stmt) in [
@@ -281,7 +320,20 @@ fn an_index_outside_of_the_list_stops() {
         ("store", "a[2].y = 1; return 0;"),
     ] {
         let main = format!("{HEAD}fn score() -> i64 {{ let mut a = mk(); {stmt} }}");
-        assert_build(&format!("outside_{stem}"), &with("Vec", &main), &[], 77);
+        assert_refused(
+            &format!("outside_{stem}"),
+            &with("Vec", &main),
+            &[],
+            &["E6009"],
+        );
+    }
+    for (stem, stmt) in [
+        ("read", "let e: P = a[2]; return e.y;"),
+        ("store", "let mut e: P = a[2]; e.y = 1; return 0;"),
+    ] {
+        let main = format!("{HEAD}fn score() -> i64 {{ let mut a = mk(); {stmt} }}");
+        let main = with("array", &main);
+        assert_build(&format!("outside_name_{stem}"), &main, &[], 77);
     }
 }
 

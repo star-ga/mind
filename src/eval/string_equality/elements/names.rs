@@ -7,13 +7,13 @@
 //! pattern, a row of a loop) has it too, but what is stored there only gets a warning.
 
 use std::collections::BTreeSet;
-use std::rc::Rc;
 
 use crate::ast::{Literal, Node, Param, Pattern, TypeAnn};
 
 use super::super::RefusedKind;
 use super::super::facts::{Decls, Env, Fact, Ret, generic, site, typed};
 use super::super::slots::{Contradicted, is_null};
+use super::open_lists::is_new;
 
 /// The key under which a scope marks the parameter `name` whose type parameter calls give a
 /// record and also another value. No name of a program has this form.
@@ -44,7 +44,7 @@ impl Decls {
             let record = |fact: &Fact| matches!(fact, Fact::Record(_) | Fact::Boxed(_));
             let bound = env.get(&param.name).filter(|b| record(&b.fact)).cloned();
             if let Some(bound) = bound {
-                Rc::make_mut(&mut env).insert(mixed_key(&param.name), bound);
+                env.insert(mixed_key(&param.name), bound);
             }
         }
         env
@@ -234,7 +234,7 @@ impl Decls {
                 }
                 None => {}
             }
-            if is_null(value) {
+            if is_null(value) || is_new(value) {
                 out.zero_starts.insert(site(name));
             }
             if self.number_on_a_way(value, env) {

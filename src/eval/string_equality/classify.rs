@@ -171,7 +171,7 @@ impl Decls {
             Node::StructLit { name, .. } if self.is_variant(name) && !self.knows_struct(name) => {
                 self.variant_fact(name).unwrap_or(Fact::Unknown)
             }
-            Node::StructLit { name, .. } => self.struct_fact(name),
+            Node::StructLit { name, .. } => self.literal_fact(name),
             Node::ArrayLit { elements, .. } | Node::SetLit { elements, .. } => {
                 let element = elements
                     .iter()
@@ -204,9 +204,9 @@ impl Decls {
                     )
                 }
                 _ => {
-                    let args = || args.iter().map(|a| self.fact_at(a, env, d)).collect();
-                    let name = self.called(callee, *span);
-                    self.call_fact(name.as_ref().unwrap_or(callee), &args, env)
+                    let facts = || args.iter().map(|a| self.fact_at(a, env, d)).collect();
+                    let name = self.called(callee, *span).unwrap_or(callee.clone());
+                    self.stored_list(&name, args, self.call_fact(&name, &facts, env), env)
                 }
             },
             Node::MethodCall {

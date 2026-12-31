@@ -11,9 +11,11 @@
 //! every lowering run the same source. A part that has no `==` is refused by name.
 
 use super::borders::named;
+use super::elements::holds_record;
+use super::elements::open_lists::is_new;
 use super::facts::{Bound, Class, Decls, Env, Fact, fact_class};
 use super::kinds::{By, Family, Num};
-use super::slots::holds;
+use super::slots::{holds, stores_nothing};
 use super::written_numbers::gives_number;
 use super::{Refused, RefusedKind};
 use crate::ast::{Literal, Node};
@@ -243,7 +245,7 @@ fn without_equality(fact: &Fact) -> Option<Why> {
         | Fact::Vec(_)
         | Fact::Map(..)
         | Fact::Enums
-        | Fact::Mixed => {
+        | Fact::Mixed(_) => {
             return named(fact).map(Why::NoEquality);
         }
         _ => return None,
@@ -358,8 +360,12 @@ pub(super) fn text(fact: &Fact) -> String {
 /// The fact `later` of a value that goes into the variable `bound`: where the first value gives a payload, or
 /// a part of one, no type, a later one of 8, 16 or 32 bits gives its numbers and no type. In 0.10 such a
 /// payload has no width (`int_types`, `later_sum`): it is an `i64`, as a literal in a name is.
-pub(super) fn later_value(bound: &Bound, later: Fact) -> Fact {
+/// `u = []` stores nothing, so the elements of a list of records stay these records.
+pub(super) fn later_value(bound: &Bound, value: &Node, later: Fact) -> Fact {
     match (&bound.fact, bound.site) {
+        (first, _) if holds_record(first) && (stores_nothing(first, value) || is_new(value)) => {
+            first.clone()
+        }
         (first @ Fact::Sum(..), Some((_, false))) => without_width(first, later),
         _ => later,
     }

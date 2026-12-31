@@ -16,8 +16,9 @@
 //!   `__mind_read`, 0 stores.
 //! - `file_write` — 1 __mind_load_i64 for `f.fd`, 1 call to
 //!   `__mind_write`, 0 stores.
-//! - `print_bytes / eprint_bytes / read_stdin_bytes` — no struct
-//!   accesses, just 1 call to the i64 intrinsic.
+//! - `print_bytes / eprint_bytes` — no struct accesses, just 1 call to
+//!   `io_write_all`, whose loop has the one `__mind_write`.
+//! - `read_stdin_bytes` — no struct accesses, just 1 call to `__mind_read`.
 //!
 //! Gated: `cargo test --features std-surface --test std_surface_io_module`.
 
@@ -44,10 +45,14 @@ fn fn_body<'a>(ir: &'a libmind::ir::IRModule, name: &str) -> &'a [Instr] {
         .unwrap_or_else(|| panic!("expected FnDef with name `{name}` in lowered IR"))
 }
 
+/// The calls of `callee` in `body`, with those in its loops.
 fn count_calls(body: &[Instr], callee: &str) -> usize {
-    body.iter()
-        .filter(|i| matches!(i, Instr::Call { name, .. } if name == callee))
-        .count()
+    let calls = body.iter().map(|i| match i {
+        Instr::Call { name, .. } => usize::from(name == callee),
+        Instr::While { body, .. } => count_calls(body, callee),
+        _ => 0,
+    });
+    calls.sum()
 }
 
 #[test]
@@ -160,11 +165,16 @@ fn print_bytes_writes_to_stdout_fd_directly() {
     let ir = lower_io_mind();
     let body = fn_body(&ir, "print_bytes");
     // No FieldAccess — fd is the literal `1`, so we expect zero
-    // __mind_load_i64 calls.  Just one __mind_write.
+    // __mind_load_i64 calls.  Just one io_write_all, which writes until all bytes are out.
     assert_eq!(
-        count_calls(body, "__mind_write"),
+        count_calls(body, "io_write_all"),
         1,
-        "print_bytes body must call __mind_write exactly once"
+        "print_bytes body must call io_write_all exactly once"
+    );
+    assert_eq!(
+        count_calls(fn_body(&ir, "io_write_all"), "__mind_write"),
+        1,
+        "io_write_all body must call __mind_write exactly once"
     );
     assert_eq!(
         count_calls(body, "__mind_load_i64"),
@@ -183,9 +193,9 @@ fn eprint_bytes_writes_to_stderr_fd_directly() {
     let ir = lower_io_mind();
     let body = fn_body(&ir, "eprint_bytes");
     assert_eq!(
-        count_calls(body, "__mind_write"),
+        count_calls(body, "io_write_all"),
         1,
-        "eprint_bytes body must call __mind_write exactly once"
+        "eprint_bytes body must call io_write_all exactly once"
     );
     assert_eq!(
         count_calls(body, "__mind_load_i64"),

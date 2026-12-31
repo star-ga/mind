@@ -370,9 +370,8 @@ impl Decls {
     }
 }
 
-/// `fact` as any module reads it: each record module `owner` names by its
-/// bare name renamed to its owner-keyed registry entry; `None` when one has
-/// no such entry.
+/// `fact` as any module reads it: each record module `owner` names by its bare name renamed to its
+/// owner-keyed registry entry; `None` when one has no such entry.
 #[cfg(feature = "cross-module-imports")]
 pub(in super::super) fn pin_records(fact: Fact, owner: &str) -> Option<Fact> {
     let pin = |part: Box<Fact>| pin_records(*part, owner).map(Box::new);
@@ -399,6 +398,7 @@ pub(in super::super) fn pin_records(fact: Fact, owner: &str) -> Option<Fact> {
             crate::qualified_enums::enum_here(&key)?;
             Fact::Record(key)
         }
+        Fact::Mixed(ways) => Fact::Mixed(super::super::elements::unseen::pinned(ways, owner)),
         Fact::Vec(part) => Fact::Vec(pin(part)?),
         Fact::Pointer(part) => Fact::Pointer(pin(part)?),
         Fact::Elems(part, list) => Fact::Elems(pin(part)?, list),

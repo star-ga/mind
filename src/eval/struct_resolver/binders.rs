@@ -15,9 +15,10 @@ use crate::ast::{Literal, Node, TypeAnn};
 use crate::scope_map::ScopeMap;
 
 use super::inference::{
-    NON_AGGREGATE_BINDING, call_type, copied, fixed_array_element_key, infer_struct, method_type,
+    NON_AGGREGATE_BINDING, call_type, copied, fixed_array_element_key, infer_array_element_struct,
+    infer_struct, method_type,
 };
-use super::{Callees, FieldTypes, pattern_names};
+use super::{Callees, FieldTypes, pattern_names, release_0108};
 
 fn desc_key(name: &str) -> String {
     format!("\0type:{name}")
@@ -90,6 +91,10 @@ fn desc_of(
     field_types: &FieldTypes,
 ) -> Option<String> {
     let desc = |expr: &Node| desc_of(expr, vars, returns, field_types);
+    let expr = match expr {
+        Node::As { .. } if returns.before => release_0108::seen(expr)?,
+        _ => expr,
+    };
     // A block of one expression only: a name bound inside of a block is not in
     // `vars`, so a longer block says nothing.
     let only = |stmts: &[Node]| match stmts {
@@ -125,7 +130,8 @@ fn desc_of(
                 return Some(value.to_string());
             }
             // A function of the program with that name says itself what it gives.
-            let values = method == "values" && returns.returns_of("map_values").is_none();
+            let values =
+                method == "values" && !returns.before && returns.returns_of("map_values").is_none();
             match owner.strip_prefix('{').filter(|_| values) {
                 Some(value) => return Some(format!("[{value}")),
                 None => method_type(&owner, method, args, vars, returns, field_types)
@@ -134,13 +140,24 @@ fn desc_of(
         }
         Node::FieldAccess {
             receiver, field, ..
-        } => infer_struct(receiver, vars, returns, field_types)
-            .and_then(|owner| field_types.get(&(owner, field_desc_key(field))).cloned()),
+        } => {
+            // The receiver is asked for once, here and for an index: at the end of this function
+            // `infer_struct` would ask for it again, and each step of a long chain would double.
+            let owner = infer_struct(receiver, vars, returns, field_types)?;
+            let desc = field_types.get(&(owner.clone(), field_desc_key(field)));
+            let record = || known(field_types.get(&(owner, field.clone())));
+            return desc.cloned().or_else(record);
+        }
         Node::IndexAccess { receiver, .. } => {
-            desc(receiver).and_then(|all| all.strip_prefix(['[', '{']).map(str::to_string))
+            let all = desc(receiver);
+            let part = all.and_then(|all| all.strip_prefix(['[', '{']).map(str::to_string));
+            let record = || infer_array_element_struct(receiver, vars, returns, field_types);
+            return part.or_else(|| known(record().as_ref()));
         }
         // The type that the integer pass writes beside a collection.
-        Node::As { ty, .. } if matches!(ty, TypeAnn::Generic { .. }) => type_desc(ty, field_types),
+        Node::As { ty, .. } if !returns.before && matches!(ty, TypeAnn::Generic { .. }) => {
+            type_desc(ty, field_types)
+        }
         Node::Paren(inner, _) | Node::Ref { inner, .. } => return desc(inner),
         Node::Block { stmts, .. } => {
             let copy = copied(expr).and_then(|ty| type_desc(ty, field_types));
@@ -179,9 +196,9 @@ fn element_read<'d>(owner: &'d str, method: &str, returns: &Callees) -> Option<&
         None => ("map", owner.strip_prefix('{')?),
     };
     let gives = match method {
-        "get" => true,
-        "pop" | "remove" => kind == "array",
-        "get_or" => kind == "map" && returns.returns_of("map_get_or").is_none(),
+        "get" => kind == "map" || !returns.before,
+        "pop" | "remove" => kind == "array" && !returns.before,
+        "get_or" => kind == "map" && !returns.before && returns.returns_of("map_get_or").is_none(),
         _ => false,
     };
     (gives && returns.impl_meant(kind, method).is_none()).then_some(part)
@@ -195,7 +212,7 @@ pub(super) fn read_of(
     returns: &Callees,
     field_types: &FieldTypes,
 ) -> Option<String> {
-    let owner = desc_of(receiver, vars, returns, field_types)?;
+    let owner = desc_of(receiver, vars, returns, field_types).filter(|_| !returns.before)?;
     element_read(&owner, method, returns).map(str::to_string)
 }
 

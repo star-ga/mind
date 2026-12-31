@@ -125,9 +125,9 @@ fn the_native_route_refuses_by_name() {
     let body = "    let n: i64 = 3;\n    for x in 0..=n { }\n    return 0;\n";
     let verdict = legs::native(TARGET, "native", &main_src(body));
     match verdict {
-        Native::Failed(out) => assert!(out.contains("native.inclusive_range"), "{out}"),
+        Native::Refused(key) => assert_eq!(key, "native.inclusive_range"),
         Native::Ran(code) => panic!("the native route ran it: {code}"),
-        Native::Refused(key) => panic!("refused by another rule: {key}"),
+        Native::Failed(out) => panic!("no refusal by name: {out}"),
     }
 }
 
