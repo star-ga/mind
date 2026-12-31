@@ -26,7 +26,6 @@ impl Typer<'_> {
         // An assignment may show that a literal binding is a `u64`: then type the body again.
         self.unsigned.clear();
         self.mixed.marks.start(&fd.body);
-        self.float.held.start();
         self.plain.clear();
         self.widened.clear();
         self.mixed.low_payloads.clear();

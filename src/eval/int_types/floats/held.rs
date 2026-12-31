@@ -18,7 +18,7 @@ use super::super::ty::{Int, Ty, above_i64, element, int_of, is_float, parts_of_r
 use super::super::variants::{self, target};
 use super::super::{Engine, Typer};
 use super::whole_as_float;
-use crate::ast::{BinOp, Literal, Node, TypeAnn};
+use crate::ast::{BinOp, Literal, Node, Span, TypeAnn};
 use crate::opt::fold::const_int;
 
 #[derive(Default)]
@@ -27,18 +27,12 @@ pub(in super::super) struct State {
     casts: HashSet<Key>,
     /// The names and the reads that a place of a whole number is calculated of.
     whole: HashSet<Key>,
-    /// The names without a type that are a whole number of a calculation.
-    named: HashSet<String>,
+    /// The `let`s without a type that hold the whole number of a calculation, and the ones of them
+    /// that also get another float: these hold the float.
+    named: HashSet<Span>,
+    floats: HashSet<Span>,
     /// The names that also get another float than one of whole numbers.
     others: HashSet<String>,
-}
-
-impl State {
-    /// A function starts: the names of another one say nothing about its own.
-    pub(in super::super) fn start(&mut self) {
-        self.named.clear();
-        self.others.clear();
-    }
 }
 
 fn calculates(op: BinOp) -> bool {
@@ -246,12 +240,16 @@ impl Typer<'_> {
         (value, ty): (&Node, &Ty),
     ) {
         let float = matches!(ty, Ty::Is(ty) if is_float(ty));
-        let named = float && target.ty.int().is_some() && self.float.held.named.contains(name);
-        if (target.held || named) && const_int(value).is_none() {
+        let own = target.from.map(|(own, _)| own);
+        let named = own.filter(|own| float && self.float.held.named.contains(own));
+        if (target.held || named.is_some()) && const_int(value).is_none() {
             let whole = self.held_as(value).is_some() || self.held_type(value).is_some();
-            if !whole && self.float.held.others.insert(name.to_string()) {
-                self.again = true;
-            }
+            let new = !whole
+                && match named {
+                    Some(own) => self.float.held.floats.insert(own),
+                    None => self.float.held.others.insert(name.to_string()),
+                };
+            self.again |= new;
         }
     }
 
@@ -403,17 +401,17 @@ impl Typer<'_> {
     /// The `let` in `node`: a name without a written type has the type of the float too.
     pub(in super::super) fn held_let(&mut self, node: &mut Node) -> Ty {
         if let Node::Let {
-            name,
             ann: None,
             value,
+            span,
             ..
         } = node
         {
             // Its value was the whole number of the calculation in each program that 0.10.8 built.
-            let other = self.float.held.others.contains(name.as_str());
-            if !other && calculated(value) && self.whole_numbers(value) {
+            let float = self.float.held.floats.contains(span);
+            if !float && calculated(value) && self.whole_numbers(value) {
                 self.whole_place(value);
-                self.float.held.named.insert(name.clone());
+                self.float.held.named.insert(*span);
             } else {
                 self.held_float(value);
             }

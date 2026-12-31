@@ -166,3 +166,14 @@ fn main() -> i64 { let v: array<f64> = [9, 4]; let k = v[0] / v[1] * 10; print(i
 
 === name_of_a_whole_number_at_a_float_place | refused E2001 | a float, and this is a whole number
 fn main() -> i64 { let v: array<f64> = [9, 4]; let k = v[0] / v[1] * 10; let g: f64 = k; print(g as i64); return 0; }
+
+=== cast_of_a_calculation_with_a_whole_number | prints 20 3 90000 -9 22 2
+fn main() -> i64 { let v: array<f64> = [9, 4]; let n: i8 = 100; print((v[0] / v[1] * 10) as i64); print((v[0] + 250) as u8); print((v[0] * n * n) as i64); print((-v[0]) as i64); print((v[0] / v[1] * 10.0) as i64); print((v[0] / v[1]) as i64); return 0; }
+
+=== each_name_by_its_own_let | prints 1 18 18 1 1 19 1 18 9 4 7 2 5
+fn f(v: array<f64>, c: i64) -> i64 { let k = v[0] * 2; if c == 1 { let k = 2.5; if k > 2.4 { print(1); } } print(k); let n: i64 = k; return n; }
+fn g(v: array<f64>, c: i64) -> i64 { let k = 2.5; if c == 1 { let k = v[0] * 2; if k == 18 { print(1); } } if k > 2.4 { print(1); } return 0; }
+fn h(v: array<f64>) -> i64 { let k = v[0] * 2; let k = k + 1; print(k); let k = 0.5 + 1.0; if k > 1.4 { print(1); } return 0; }
+fn i(v: array<f64>) -> i64 { let k = v[0] * 2; print(k); for k in v { print(k); } let o: Option<i64> = Some(7); match o { Some(k) => print(k), None => print(0), } return 0; }
+fn l(v: array<f64>) -> i64 { let mut k = v[0] * 2; k = 2.5; print(k as i64); { let k = v[1] + 1; let n: i64 = k; print(n); } return 0; }
+fn main() -> i64 { let v: array<f64> = [9, 4]; print(f(v, 1)); g(v, 1); h(v); i(v); l(v); return 0; }
