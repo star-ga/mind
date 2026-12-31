@@ -394,6 +394,7 @@ tests/check_claims_gate_tests.py	phrase_main	scripts/check_claims.py as a Python
 tests/gate_assert_count_contract_test.py	_gap_kind_rows	getattr of gap_corpus_smoke by the table names that each caller gives, kept to restore them; it starts no process
 tests/gate_assert_count_contract_test.py	_run	a Python harness of this repository (its starts follow this rule)
 tests/gate_assert_count_contract_test.py	case_runner_ignores_a_forged_count	a Python harness of this repository (its starts follow this rule)
+tests/gate_assert_count_contract_test.py	case_the_runner_takes_the_compiler_from_a_static_call	a Python harness of this repository (its starts follow this rule)
 tests/gate_assert_count_contract_test.py	_runner	a Python harness of this repository (its starts follow this rule)
 tests/gate_assert_count_contract_test.py	_runner_shell	a Python harness of this repository (its starts follow this rule)
 tests/gate_assert_count_contract_test.py	main	the case_ fns of this file, read from globals() and run as test rows; it starts no process
