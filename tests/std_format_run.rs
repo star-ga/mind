@@ -76,7 +76,9 @@ fn the_mind_bodies_of_std_string_answer_as_the_runtime_does() {
         let joined = format!("{body}\n{}", program.replace("import std.string;", ""));
         let dir = tempfile::tempdir().expect("tempdir");
         let renamed = dir.path().join("body.mind");
-        std::fs::write(&renamed, joined.replace("string_", "body_string_")).expect("write");
+        let own = joined.replace("string_", "body_string_");
+        let own = own.replace("import std.body_string_", "import std.string_");
+        std::fs::write(&renamed, own).expect("write");
         std::fs::copy(source.with_extension("out"), renamed.with_extension("out")).expect("out");
         assert_eq!(judge(&renamed, "mlir"), None, "{name}");
     }

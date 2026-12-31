@@ -182,7 +182,6 @@ const LEGACY_BUDGETS: &[(&str, usize)] = &[
     ("tests/mindc_deps_phase_de.rs", 848),
     ("tests/mindfuzz_cross_substrate.rs", 1222),
     ("tests/return_cond_type_reject.rs", 947),
-    ("tests/std_surface_net_fs_process.rs", 805),
 ];
 
 fn manifest_root() -> PathBuf {

@@ -50,7 +50,7 @@ run	2	C	never	no_range	-
 fn run(at: i64, n: i64, g: f64) {
     let mut i = 0;
     while i < n {
-        if i < 0 || i + 1 > n { assert(false); }
+        if i < 0 || i + 1 > n { __mind_sys_exit_group(77); }
         let k = i & 63;
         __mind_store_i8(at + 64 + i, ((__mind_load_i8(at + k * 64) as f64) * g / 3.0) as i64);
         i = i + 1;
@@ -324,7 +324,7 @@ run	2	C	never	calls_itself	-
 // marked: run
 fn run(at: i64, w: i64, h: i64) {
     for x in 0..w { for y in 0..h {
-        if y < 0 || y + 1 > h { assert(false); }
+        if y < 0 || y + 1 > h { __mind_sys_exit_group(77); }
         __mind_store_i8(at + y, ((y as f64) * 64.0 / 37.0) as i64);
     } }
 }
@@ -662,13 +662,14 @@ fn run(t: i64, n: i64, g: f64) -> i64 {
 loop run 1 in 0 range i from 0 to n effect
   moves s
   moves i
+  check `false`
   index `i & 63` values 2
   value of the counter, weight 5 each too_cheap `i < 0 || i + 1 > n`
   value of the counter, weight 1 each too_cheap `i & 63`
   value of the counter, weight 45 each effect_of_call `__mind_load_i8(t + k) as f64) * g / 3.0) as i64`
   value of an index to 63, weight 45 each effect_of_call `__mind_load_i8(t + k) as f64) * g / 3.0) as i64`
   value of an index to 63, weight 46 each changes_in_loop `s ^ ((__mind_load_i8(t + k) as f64) * g / 3.0) as i64`
-run	1	R	never	no_check	-
+run	1	R	never	no_known_range	-
 run	1	B	never	no_outer_loop	-
 run	1	C	never	effect_of_call	-
 === masks: 255 and 256 entries, too many, by a name, a sign, a rest that has none
@@ -782,7 +783,7 @@ run	2	C	never	key_not_shown	-
 fn run(at: i64, w: i32, n: i64) {
     for i in 0..n {
         let j: i32 = (i * 3) as i32;
-        if i + w > n { assert(false); }
+        if i + w > n { __mind_sys_exit_group(77); }
         __mind_store_i8(at + w + i, 1);
         __mind_store_i8(at + j, 1);
     }
@@ -804,10 +805,10 @@ run	1	C	never	no_value	-
 fn run(at: i64, n: i64) {
     for i in 0..n { if i > n { __mind_free(at); } }
     for i in 0..n { if i > n { assert(true); } }
-    for i in 0..n { if i > n { assert(false); } else { __mind_store_i8(at, 1); } }
-    for i in 0..n { if i > n && i > 5 { assert(false); } }
-    for i in 0..n { if i * i > n { assert(false); } }
-    for i in 0..n { if (i & 7) * 3 + 2 > n || i > n || 0 > i { assert(false); } }
+    for i in 0..n { if i > n { __mind_sys_exit_group(77); } else { __mind_store_i8(at, 1); } }
+    for i in 0..n { if i > n && i > 5 { __mind_sys_exit_group(77); } }
+    for i in 0..n { if i * i > n { __mind_sys_exit_group(77); } }
+    for i in 0..n { if (i & 7) * 3 + 2 > n || i > n || 0 > i { __mind_sys_exit_group(77); } }
 }
 ---
 loop run 1 in 0 range i from 0 to n effect
@@ -815,6 +816,7 @@ loop run 1 in 0 range i from 0 to n effect
   value of the counter, weight 1 each too_cheap `i > n`
 loop run 2 in 0 range i from 0 to n
   moves i
+  check `true`
   value of the counter, weight 1 each too_cheap `i > n`
 loop run 3 in 0 range i from 0 to n
   moves i
@@ -838,7 +840,7 @@ loop run 6 in 0 range i from 0 to n
 run	1	R	never	no_check	-
 run	1	B	never	no_outer_loop	-
 run	1	C	never	no_value	-
-run	2	R	never	no_check	-
+run	2	R	never	no_known_range	-
 run	2	B	never	no_outer_loop	-
 run	2	C	never	no_value	-
 run	3	R	never	no_check	-
@@ -857,8 +859,8 @@ run	6	C	never	changes_in_loop	-
 fn run(at: i64, w: i64, h: i64) {
     let mut e = h;
     for x in 0..w {
-        for y in 0..e { if y > h { assert(false); } __mind_store_i8(at + y, ((y as f64) * 64.0 / 37.0) as i64); }
-        for y in 0..__mind_load_i64(at) { if y > h { assert(false); } __mind_store_i8(at + y, ((y as f64) * 64.0 / 37.0) as i64); }
+        for y in 0..e { if y > h { __mind_sys_exit_group(77); } __mind_store_i8(at + y, ((y as f64) * 64.0 / 37.0) as i64); }
+        for y in 0..__mind_load_i64(at) { if y > h { __mind_sys_exit_group(77); } __mind_store_i8(at + y, ((y as f64) * 64.0 / 37.0) as i64); }
         e = e - 1;
     }
 }
@@ -1101,10 +1103,10 @@ run	7	B	never	no_outer_loop	-
 run	7	C	fires	-	rounds index_sign
 === a check for == or !=: the ends of the range say nothing about the rounds between them
 fn run(at: i64, n: i64, m: i64) {
-    for i in 0..n { if i == m { assert(false); } }
-    for i in 0..n { if i != m { assert(false); } }
-    for i in 0..n { if i < 0 || i == m { assert(false); } }
-    for i in 0..n { if i >= m { assert(false); } }
+    for i in 0..n { if i == m { __mind_sys_exit_group(77); } }
+    for i in 0..n { if i != m { __mind_sys_exit_group(77); } }
+    for i in 0..n { if i < 0 || i == m { __mind_sys_exit_group(77); } }
+    for i in 0..n { if i >= m { __mind_sys_exit_group(77); } }
 }
 ---
 loop run 1 in 0 range i from 0 to n
@@ -1151,6 +1153,7 @@ loop run 2 in 0 range i from 0 to n
   value of the counter, weight 1 each too_cheap `i >= m`
 loop run 3 in 0 range i from 0 to n
   moves i
+  check `true`
   value of the counter, weight 1 each too_cheap `i >= m`
 run	1	R	fires	-	range
 run	1	B	never	no_outer_loop	-
@@ -1158,6 +1161,18 @@ run	1	C	never	no_value	-
 run	2	R	never	no_check	-
 run	2	B	never	no_outer_loop	-
 run	2	C	never	no_value	-
-run	3	R	never	no_check	-
+run	3	R	never	no_known_range	-
 run	3	B	never	no_outer_loop	-
 run	3	C	never	no_value	-
+=== assert(false) is no stop today: the parser makes an if of it, with the trap in its other way
+fn run(at: i64, n: i64) {
+    for i in 0..n { if i > n { assert(false); } }
+}
+---
+loop run 1 in 0 range i from 0 to n
+  moves i
+  check `false`
+  value of the counter, weight 1 each too_cheap `i > n`
+run	1	R	never	no_known_range	-
+run	1	B	never	no_outer_loop	-
+run	1	C	never	no_value	-

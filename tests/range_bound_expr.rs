@@ -15,10 +15,10 @@
 //! Each row is one program that runs on four routes: `mindc check`, the MLIR
 //! executable, the native executable and the `mindc test` evaluator. `want` is
 //! computed by hand (written in the comment of each row). The native route is
-//! pinned per row: it either runs and agrees, or it names the `lane.` key that
-//! refuses the form. `a..=b` includes `b` for a literal end and for an expression
+//! pinned per row: it either runs and agrees, or it names the `lane.` or `native.` key
+//! that refuses the form. `a..=b` includes `b` for a literal end and for an expression
 //! end, also when `b` is the largest value of its type. The native route refuses
-//! each `..=` by name (`failed`), because its frozen compiler reads `=` as the end.
+//! each `..=` by name (`INCLUSIVE`), because its frozen compiler reads `=` as the end.
 
 #![cfg(all(
     unix,
@@ -33,6 +33,8 @@ use common::legs::{self, Native};
 
 const TARGET: &str = "range_bound_expr";
 const PRELUDE: &str = "fn double(x: i64) -> i64 { return x * 2; }\n";
+/// The answer of the native route to each `..=`.
+const INCLUSIVE: &str = "refused:native.inclusive_range";
 
 fn main_src(body: &str) -> String {
     format!("{PRELUDE}fn main() -> i64 {{\n{body}}}\n")
@@ -52,7 +54,7 @@ fn native_word(n: &Native) -> String {
     }
 }
 
-/// Run one row on every route. `native` is `ran` or `refused:<lane key>`.
+/// Run one row on every route. `native` is `ran` or `refused:<key>`.
 fn row(stem: &str, body: &str, want: i64, native: &str) {
     let (rc, out) = legs::check(TARGET, stem, &main_src(body));
     assert_eq!(rc, 0, "{stem}: mindc check refused the program:\n{out}");
@@ -216,7 +218,7 @@ fn inclusive_range_with_a_literal_end() {
         "incl_literal",
         "    let mut s: i64 = 0;\n    for x in 0..=3 {\n        s = s + x;\n    }\n    return s;\n",
         6,
-        "failed",
+        INCLUSIVE,
     );
 }
 
@@ -227,7 +229,7 @@ fn inclusive_range_with_a_computed_end() {
         "incl_computed",
         "    let b: i64 = 3;\n    let mut s: i64 = 0;\n    for x in 0..=b {\n        s = s + x;\n    }\n    return s;\n",
         6,
-        "failed",
+        INCLUSIVE,
     );
 }
 
@@ -239,7 +241,7 @@ fn the_bound_reads_the_variable_that_the_loop_shadows() {
         "shadowed_var",
         "    let i: i64 = 3;\n    let mut c: i64 = 0;\n    for i in 0..i+1 {\n        c = c + 1;\n    }\n    return c;\n",
         4,
-        "failed",
+        "refused:native.loop_body_shadow",
     );
 }
 
@@ -250,7 +252,7 @@ fn inclusive_range_at_the_largest_value_reaches_it_and_ends() {
         "incl_max",
         "    let mut s: i64 = 0;\n    let mut last: i64 = 0;\n    for x in 9223372036854775805..=9223372036854775807 {\n        s = s + 1;\n        last = x;\n    }\n    return s + (last - 9223372036854775805);\n",
         5,
-        "failed",
+        INCLUSIVE,
     );
 }
 
@@ -280,7 +282,7 @@ fn inclusive_range_whose_end_is_no_number_of_a_type_is_refused() {
 #[test]
 fn inclusive_range_up_to_the_smallest_value_has_one_turn() {
     let lowest = "-9223372036854775808";
-    row("incl_min", &turns("i64", lowest, lowest), 1, "failed");
+    row("incl_min", &turns("i64", lowest, lowest), 1, INCLUSIVE);
 }
 
 #[test]
@@ -290,7 +292,7 @@ fn inclusive_range_beside_the_largest_values_keeps_its_count() {
     row("incl_u64", &below, 6, unsigned);
     let across = turns("u64", "9223372036854775800", "9223372036854775808");
     row("incl_u64_across", &across, 9, unsigned);
-    row("incl_minus_one", &turns("i64", "-5", "-1"), 5, "failed");
+    row("incl_minus_one", &turns("i64", "-5", "-1"), 5, INCLUSIVE);
 }
 
 #[test]

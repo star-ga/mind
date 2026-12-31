@@ -32,23 +32,24 @@ const PLAIN: &str = "pub fn twice(x: i64) -> i64 {\n    return x * 2;\n}\n";
 
 /// A neighbour that imports the std module and calls it.
 const USER: &str = "import std.detmath;\n\npub fn quad(n: i64) -> i64 {\n    \
-     let v: f64 = absf(0.0 - 2.5);\n    let z: f64 = inf();\n    let mut big: i64 = 0;\n    \
-     if z > v {\n        big = 100;\n    }\n    return rnd_to_i64(v * 4.0) + big + n;\n}\n";
+     let v: f64 = pow(2.0, 3.0) + exp(0.0);\n    let z: f64 = canonical_qnan();\n    \
+     let mut big: i64 = 0;\n    if z != z {\n        big = 100;\n    }\n    \
+     return (v as i64) + 1 + big + n;\n}\n";
 
-/// `entry` calls `absf`, `inf` and `rnd_to_i64` with the given qualifier, and `twice`.
+/// `entry` calls `pow`, `exp` and `canonical_qnan` with the given qualifier, and `twice`.
 fn float_main(imports: &str, q: &str) -> String {
     format!(
-        "{imports}\npub fn entry() -> i64 {{\n    let y: f64 = {q}absf(0.0 - 2.5);\n    \
-         let z: f64 = {q}inf();\n    let mut big: i64 = 0;\n    if z > y {{\n        \
-         big = 100;\n    }}\n    return {q}rnd_to_i64(y * 4.0) + big + twice(21);\n}}\n\n\
+        "{imports}\npub fn entry() -> i64 {{\n    let y: f64 = {q}pow(2.0, 3.0) + {q}exp(0.0);\n    \
+         let z: f64 = {q}canonical_qnan();\n    let mut big: i64 = 0;\n    if z != z {{\n        \
+         big = 100;\n    }}\n    return (y as i64) + 1 + big + twice(21);\n}}\n\n\
          fn main() -> i64 {{\n    return entry();\n}}\n"
     )
 }
 
 const FLOAT_DECLS: [(&str, &str); 3] = [
-    ("absf", "(f64) -> f64"),
-    ("inf", "() -> f64"),
-    ("rnd_to_i64", "(f64) -> i64"),
+    ("exp", "(f64) -> f64"),
+    ("canonical_qnan", "() -> f64"),
+    ("pow", "(f64, f64) -> f64"),
 ];
 
 /// Implicit std modules: a `String` result compared by content and a `u64` result compared
@@ -194,7 +195,7 @@ mod run {
 
     #[test]
     fn values_beside_a_neighbour() {
-        // abs(-2.5) * 4 = 10, plus 100 for infinity above it, plus twice(21).
+        // 2^3 + e^0 + 1 = 10, plus 100 for a NaN that is not itself, plus twice(21).
         let main = float_main("import std.detmath;\nimport helper;\n", "");
         assert_eq!(value("float", &main, &[("helper.mind", PLAIN)]), 152);
         // The neighbour imports the std module and the entry does not.

@@ -401,7 +401,7 @@ fn a_large_text_is_written_whole() {
     let bytes: Vec<u8> = (0..2_764_816).map(byte).collect();
     let file = ("content".to_string(), 0o100644, bytes);
     let last = ("p".to_string(), 0o100644, b"x".to_vec());
-    assert!(tree == [last, file], "other files or bytes");
+    assert!(tree == [file, last], "other files or bytes");
 }
 
 /// A stop while a writer waits for room in a pipe ends the system call with the part that it wrote.

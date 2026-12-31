@@ -16,7 +16,7 @@
 //!   11 functional integration tests compiled via `mindc --emit-shared`
 //!   and exercised through Python ctypes:
 //!     1.  fs_round_trip      — write + read_to_string round-trips a file
-//!     2.  fs_read_dir        — read_dir lists expected entry
+//!     2.  fs_read_dir        — read_dir lists expected entry (fs_dir.rs)
 //!     3.  fs_mkdir_p         — mkdir_p creates nested dirs
 //!     4.  fs_canonicalize    — canonicalize resolves /tmp to absolute path
 //!     4b. fs_read_file_native — `__mind_open` + read-to-EOF: content, empty, missing
@@ -30,6 +30,8 @@
 #![cfg(feature = "std-surface")]
 
 mod common;
+#[path = "std_surface_net_fs_process/fs_dir.rs"]
+mod fs_dir;
 
 use libmind::eval::lower::lower_to_ir;
 use libmind::ir::Instr;
@@ -58,27 +60,19 @@ fn fs_mind_parses_and_lowers() {
         "try_read_to_string",
         "write_string",
         "append_string",
-        "read_dir",
         "fs_mkdir",
         "mkdir_p",
         "fs_rmdir",
         "remove_file",
-        "remove_recursive",
         "fs_rename",
         "exists",
         "is_dir",
         "is_file",
         "fs_stat",
         "canonicalize",
-        "direntry_name_addr",
-        "direntry_name_len",
-        "direntry_is_dir",
-        "direntry_is_file",
         "filestat_size",
         "filestat_mode",
         "filestat_mtime",
-        "dir_vec_len",
-        "dir_vec_get",
     ] {
         assert!(has_fn(&ir, want), "std/fs.mind: missing FnDef `{want}`");
     }
@@ -159,9 +153,7 @@ mod cross_module {
             "read_to_string",
             "write_string",
             "append_string",
-            "read_dir",
             "mkdir_p",
-            "remove_recursive",
             "canonicalize",
             "exists",
             "is_dir",
@@ -253,7 +245,7 @@ mod mlir_functional {
     // The mindc binary and its absence-routing come from tests/common
     // (CARGO_BIN_EXE_mindc — staleness-free, one fail-closed skip owner).
 
-    fn out_dir() -> PathBuf {
+    pub(crate) fn out_dir() -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("target")
             .join("std_surface_net_fs_process")
@@ -261,7 +253,7 @@ mod mlir_functional {
 
     /// Compile source text to a shared library, or `None` once a missing `mindc`
     /// has been routed through the one fail-closed skip gate.
-    fn compile_to_so(src: &str, tag: &str) -> Option<PathBuf> {
+    pub(crate) fn compile_to_so(src: &str, tag: &str) -> Option<PathBuf> {
         let mindc = crate::common::mindc_or_skip("std_surface_net_fs_process")?;
         let dir = out_dir();
         std::fs::create_dir_all(&dir).expect("create output dir");
@@ -298,7 +290,7 @@ mod mlir_functional {
     }
 
     /// Run a Python ctypes script; returns stdout trimmed.
-    fn py(script: &str) -> String {
+    pub(crate) fn py(script: &str) -> String {
         let out = Command::new("python3")
             .args(["-c", script])
             .output()
@@ -379,52 +371,6 @@ print('ok')
         );
         let result = py(&script);
         assert_eq!(result, "ok", "fs_round_trip: {result}");
-    }
-
-    // ── Test 2: fs read_dir ──────────────────────────────────────────────────
-
-    #[test]
-    fn fs_read_dir() {
-        let src = concat!(include_str!("../std/fs.mind"), "\n");
-        let Some(so) = compile_to_so(src, "fs_read_dir") else {
-            return;
-        };
-        let so_str = so.to_string_lossy().into_owned();
-        let out_dir = out_dir().to_string_lossy().into_owned();
-        let script = format!(
-            r#"
-import ctypes, os, sys
-lib = ctypes.CDLL('{so}')
-lib.__mind_alloc = getattr(lib, '__mind_alloc'); lib.__mind_alloc.restype = ctypes.c_int64; lib.__mind_alloc.argtypes = [ctypes.c_int64]
-lib.__mind_store_i64 = getattr(lib, '__mind_store_i64'); lib.__mind_store_i64.restype = None; lib.__mind_store_i64.argtypes = [ctypes.c_int64, ctypes.c_int64]
-lib.__mind_load_i64 = getattr(lib, '__mind_load_i64'); lib.__mind_load_i64.restype = ctypes.c_int64; lib.__mind_load_i64.argtypes = [ctypes.c_int64]
-lib.read_dir.restype = ctypes.c_int64; lib.read_dir.argtypes = [ctypes.c_int64]
-lib.dir_vec_len.restype = ctypes.c_int64; lib.dir_vec_len.argtypes = [ctypes.c_int64]
-lib.dir_vec_get.restype = ctypes.c_int64; lib.dir_vec_get.argtypes = [ctypes.c_int64, ctypes.c_int64]
-lib.direntry_name_len.restype = ctypes.c_int64; lib.direntry_name_len.argtypes = [ctypes.c_int64]
-lib.direntry_name_addr.restype = ctypes.c_int64; lib.direntry_name_addr.argtypes = [ctypes.c_int64]
-
-dirpath = '{out_dir}'
-path_buf = dirpath.encode() + b'\x00'
-cbuf = (ctypes.c_uint8 * len(path_buf))(*path_buf)
-vec = lib.read_dir(ctypes.addressof(cbuf))
-n = lib.dir_vec_len(vec)
-assert n > 0, f'read_dir returned 0 entries for {{dirpath!r}}'
-# Collect names
-names = []
-for i in range(n):
-    e = lib.dir_vec_get(vec, i)
-    nlen = lib.direntry_name_len(e)
-    naddr = lib.direntry_name_addr(e)
-    raw = (ctypes.c_uint8 * nlen).from_address(naddr)
-    names.append(bytes(raw).decode())
-print('ok', len(names))
-"#,
-            so = so_str,
-            out_dir = out_dir,
-        );
-        let result = py(&script);
-        assert!(result.starts_with("ok"), "fs_read_dir: {result}");
     }
 
     // ── Test 3: fs mkdir_p ───────────────────────────────────────────────────
