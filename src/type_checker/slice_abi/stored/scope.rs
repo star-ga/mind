@@ -2,20 +2,24 @@
 // Licensed under the Apache License, Version 2.0.
 // Part of the MIND project (Machine Intelligence Native Design).
 
-//! The list of the names in scope. A walk asks it at each node whether some name has a type of 64 bits
-//! (`whole`), so it counts those names: no question reads the whole list of a long function.
+//! The list of the names in scope. A walk asks it at each node what a name is bound to, and whether some name
+//! has a type of 64 bits (`whole`). So it knows the last place of each name and counts the names with such a
+//! type: no question reads the whole list of a long function.
 //
 // Rust today; the MIND replacement is the type pass of the self-hosted checker.
 
 use super::types::Ty;
 use super::{addresses, foreign};
 use crate::ast::Node;
+use crate::scope_map::ScopeMap;
 
 #[cfg(test)]
 mod tests;
 
 pub(super) struct Bound {
     name: String,
+    /// The place of the name around it that it hides.
+    hidden: Option<usize>,
     pub(super) ty: Ty,
     /// The type stands in the source, so an assignment has to fit it.
     pub(super) written: bool,
@@ -55,7 +59,9 @@ impl Bound {
 #[derive(Default)]
 pub(super) struct Names {
     all: Vec<Bound>,
-    /// How many of them have a `whole`.
+    /// The place in `all` of the last one that has the name.
+    last: ScopeMap<usize>,
+    /// How many of `all` have a `whole`.
     marked: usize,
 }
 
@@ -65,8 +71,10 @@ impl Names {
     }
 
     pub(super) fn bind(&mut self, name: &str, ty: Ty, written: bool) {
+        let hidden = self.last.insert(name.to_string(), self.all.len());
         self.all.push(Bound {
             name: name.to_string(),
+            hidden,
             ty,
             written,
             constant: None,
@@ -81,7 +89,7 @@ impl Names {
 
     /// The place of the last one that has the name `name`.
     pub(super) fn place(&self, name: &str) -> Option<usize> {
-        self.all.iter().rposition(|bound| bound.name() == name)
+        self.last.get(name).copied()
     }
 
     pub(super) fn get(&self, name: &str) -> Option<&Bound> {
@@ -116,8 +124,12 @@ impl Names {
     /// The end of a scope that began with `len` names.
     pub(super) fn truncate(&mut self, len: usize) {
         while self.all.len() > len {
-            let gone = self.all.pop();
-            self.marked -= usize::from(gone.is_some_and(|bound| bound.whole.is_some()));
+            let Some(gone) = self.all.pop() else { return };
+            self.marked -= usize::from(gone.whole.is_some());
+            match gone.hidden {
+                Some(at) => drop(self.last.insert(gone.name, at)),
+                None => drop(self.last.remove(gone.name())),
+            }
         }
     }
 }
