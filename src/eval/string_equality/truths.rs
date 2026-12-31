@@ -184,7 +184,12 @@ impl Decls {
                 let mark = |fact: &Fact| matches!(fact.num(), Num::Literal(n, _) if n <= 0);
                 let null = mark(a) || mark(b);
                 let address = a.may_be_struct() && written(b) || b.may_be_struct() && written(a);
-                let numbers = plain(a).is_some() && plain(b).is_some();
+                // An enum that the project has twice does not run from 0: its file has a base.
+                let first = |fact: &Fact| match fact {
+                    Fact::Enum(of, _) => of.run.map(|(first, _)| first),
+                    _ => None,
+                };
+                let numbers = first(a).is_some() && first(a) == first(b);
                 let enums = !numbers && self.are_other_enums(a, b);
                 let names = || format!("{} and {}", text(a), text(b));
                 (enums || address && !null)
