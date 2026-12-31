@@ -8,7 +8,7 @@
 //! form that the check in front of the back end refuses is refused in both forms; the direct way of
 //! the native compiler takes it (native_lane_value_shapes_smoke.py). A `direct_*` program runs that
 //! way only.
-#![cfg(all(target_os = "linux", target_arch = "x86_64"))]
+#![cfg(all(feature = "std-surface", target_os = "linux", target_arch = "x86_64"))]
 
 mod common;
 

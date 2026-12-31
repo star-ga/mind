@@ -299,7 +299,10 @@ fn a_blank_behind_the_name_of_an_enum_is_kept() {
         ("struct P {\n    a: i64,\n}\n", false),
         ("enum q {\n    X,\n}\n", false),
         ("enum p {\n    X,\n}\n", true),
+        // `mod m` is a module with `std-surface` only, `module m` in each build.
+        #[cfg(feature = "std-surface")]
         ("mod m {\n    enum p {\n        X,\n    }\n}\n", true),
+        ("module m {\n    enum p {\n        X,\n    }\n}\n", true),
         ("import std.fs;\n", true),
     ] {
         let text = format_source(&format!("{head}\n{body}"), &Default::default());

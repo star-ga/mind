@@ -8,7 +8,7 @@
 
 // Measured at 68d8e172. An entry ends by itself: a file that the bare parser reads
 // now, an entry without a file, a new skip and a changed cause each fail by name.
-pub const BARE_E1042_REFUSALS: &[&str] = &[
+const BARE_E1042_REFUSALS: &[&str] = &[
     "examples/dottie_collapse.mind",
     "examples/emit_ir/main.mind",
     "examples/lexer/main.mind",
@@ -137,7 +137,6 @@ pub const BARE_E1042_REFUSALS: &[&str] = &[
     "examples/mindc_mind/nb_list_tok.mind",
     "examples/mindc_mind/nb_sig_record.mind",
     // Parts of the row rule and their test program: a mask or a shift is their first refused form.
-    "examples/mindc_mind/nb_opt_rows_check.mind",
     "examples/mindc_mind/nb_opt_rows_code.mind",
     "examples/mindc_mind/nb_opt_rows_emit.mind",
     "examples/mindc_mind/nb_opt_rows_env.mind",
@@ -149,17 +148,32 @@ pub const BARE_E1042_REFUSALS: &[&str] = &[
     "examples/mindc_mind/testdata/native_rows/decisions_driver.mind",
 ];
 
+/// The paths of a list file. A line that is empty or starts with `#` is no path.
+fn rows(text: &'static str) -> impl Iterator<Item = &'static str> {
+    text.lines()
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+}
+
+/// The bare bitwise refusals: the rows above and `fmt_idempotence_bare_e1042_refusals.tsv`.
+fn bare_e1042_refusals() -> impl Iterator<Item = &'static str> {
+    let more = include_str!("fmt_idempotence_bare_e1042_refusals.tsv");
+    BARE_E1042_REFUSALS.iter().copied().chain(rows(more))
+}
+
+pub fn bare_e1042_refusal(label: &str) -> bool {
+    bare_e1042_refusals().any(|path| path == label)
+}
+
 /// The bare legacy-parse skips: one path per line of
 /// `fmt_idempotence_bare_legacy_parse_skips.tsv` and of its parser group,
-/// `..._skips_parser.tsv`. A line that is empty or starts with `#` is no path.
+/// `..._skips_parser.tsv`.
 fn bare_legacy_parse_skips() -> impl Iterator<Item = &'static str> {
     [
         include_str!("fmt_idempotence_bare_legacy_parse_skips.tsv"),
         include_str!("fmt_idempotence_bare_legacy_parse_skips_parser.tsv"),
     ]
     .into_iter()
-    .flat_map(str::lines)
-    .filter(|line| !line.is_empty() && !line.starts_with('#'))
+    .flat_map(rows)
 }
 
 pub fn bare_legacy_parse_skip(label: &str) -> bool {
@@ -169,10 +183,7 @@ pub fn bare_legacy_parse_skip(label: &str) -> bool {
 /// Every entry of both lists, one time for each line that names it.
 #[cfg(not(feature = "std-surface"))]
 pub fn bare_entries() -> impl Iterator<Item = &'static str> {
-    BARE_E1042_REFUSALS
-        .iter()
-        .copied()
-        .chain(bare_legacy_parse_skips())
+    bare_e1042_refusals().chain(bare_legacy_parse_skips())
 }
 
 /// Files that the bare grammar refuses by design (a `while` loop or a bitwise operator,
@@ -201,7 +212,7 @@ fn std_surface_formats_twelve_rows_of_the_bare_lists() {
     let cfg = super::default_cfg();
     for path in STD_SURFACE_FORMATS {
         assert!(
-            BARE_E1042_REFUSALS.contains(&path) || bare_legacy_parse_skip(path),
+            bare_e1042_refusal(path) || bare_legacy_parse_skip(path),
             "{path} is no row of the bare lists"
         );
         let file = super::manifest_dir().join(path);

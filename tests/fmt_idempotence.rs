@@ -90,11 +90,17 @@ fn idempotence_stdlib() {
     let mut passed = 0usize;
     let mut skipped = 0usize;
 
-    // The three files below use only if/let/expression syntax — no while loops —
-    // and must parse under the default build. `string.mind`, `toml.mind` and
-    // `map.mind` use `while` loops and are tested separately under std-surface
+    // `vec.mind` and `blas.mind` use only if/let/expression syntax — no while loops —
+    // and must parse under the default build. `io.mind` has a `while` loop, so it is read
+    // under std-surface. `string.mind`, `toml.mind` and `map.mind` use `while` loops too and
+    // are tested separately there
     // (idempotence_stdlib_string / idempotence_stdlib_toml / idempotence_stdlib_map).
-    for name in &["vec", "io", "blas"] {
+    let names: &[&str] = if cfg!(feature = "std-surface") {
+        &["vec", "io", "blas"]
+    } else {
+        &["vec", "blas"]
+    };
+    for name in names {
         let path = base.join(format!("{name}.mind"));
         let src = std::fs::read_to_string(&path)
             .unwrap_or_else(|e| panic!("cannot read {}: {e}", path.display()));
@@ -109,7 +115,7 @@ fn idempotence_stdlib() {
         skipped, 0,
         "unexpected parse failures in std/ ({skipped} file(s))"
     );
-    assert_eq!(passed, 3, "expected 3 stdlib files, got {passed}");
+    assert_eq!(passed, names.len(), "each file of the list is read");
 }
 
 /// `string.mind` uses `while` loops (the byte-compare bodies of
@@ -217,13 +223,13 @@ const EXAMPLES_IDEMPOTENCE_FLOOR: usize = 25;
 #[path = "support/fmt_idempotence_bare_lists.rs"]
 mod bare_lists;
 #[cfg(not(feature = "std-surface"))]
-use bare_lists::{BARE_E1042_REFUSALS, bare_entries, bare_legacy_parse_skip};
+use bare_lists::{bare_e1042_refusal, bare_entries, bare_legacy_parse_skip};
 
 #[cfg(not(feature = "std-surface"))]
 fn expected_bare_skip_cause(label: &str) -> Option<&'static str> {
     let normalized = label.replace('\\', "/");
     let label = normalized.as_str();
-    if BARE_E1042_REFUSALS.contains(&label) {
+    if bare_e1042_refusal(label) {
         Some("E1042")
     } else if bare_legacy_parse_skip(label) {
         Some("legacy-parse")
@@ -305,7 +311,7 @@ fn idempotence_examples() {
     // make the entire examples corpus unparseable was reported as ok.
     //
     // The sibling tests already demand positive counts (`idempotence_stdlib` requires
-    // skipped == 0 && passed == 3; `idempotence_fmt_fixtures` requires passed == 7).
+    // skipped == 0 and each file of its list; `idempotence_fmt_fixtures` requires passed == 7).
     // This one cannot demand zero skips -- some examples legitimately do not parse --
     // so it ratchets on what the corpus proves TODAY instead.
     eprintln!(

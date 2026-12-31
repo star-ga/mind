@@ -299,8 +299,8 @@ fn ref_expr_in_fn_call_arg() {
     // `reduce(&buf)` — passing a reference to a fn call.
     let src = "module m {\n\
                  fn reduce(buf: &Vec<i32>) -> i32 { 0 }\n\
-                 fn caller() -> i32 {\n\
-                   let buf: Vec<i32> = []\n\
+                 fn caller(given: Vec<i32>) -> i32 {\n\
+                   let buf: Vec<i32> = given\n\
                    reduce(&buf)\n\
                  }\n\
                }\n";
@@ -312,8 +312,8 @@ fn mut_ref_expr_in_fn_call_arg() {
     // `update(&mut buf)` — passing a mutable reference.
     let src = "module m {\n\
                  fn update(buf: &mut Vec<i32>) { }\n\
-                 fn caller() {\n\
-                   let mut buf: Vec<i32> = []\n\
+                 fn caller(given: Vec<i32>) {\n\
+                   let mut buf: Vec<i32> = given\n\
                    update(&mut buf)\n\
                  }\n\
                }\n";
