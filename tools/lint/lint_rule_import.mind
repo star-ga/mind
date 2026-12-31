@@ -8,6 +8,7 @@
 // imported module. Text in a `//` comment does not count. A `pub` import is never reported.
 // The caller gives each import of lint_rule_import_open the names of its module, as address
 // pairs in its first child. With no names there the module exports none, or there is no module.
+// Its second child is 1 when the file calls a function that the import gives (lint_given.mind).
 
 import lint_bytes;
 import lint_frame;
@@ -69,7 +70,7 @@ pub fn lint_rule_import_open(cx: i64) -> i64 {
 }
 
 // 1 when one of the names, address pairs, starts a word of the file.
-fn lint_rule_import_hit(cx: i64, names: i64) -> i64 {
+pub fn lint_rule_import_hit(cx: i64, names: i64) -> i64 {
     let mut i: i64 = 0;
     while names != 0 && i < lint_len(names) {
         let lo: i64 = lint_at(names, i);
@@ -83,7 +84,7 @@ fn lint_rule_import_hit(cx: i64, names: i64) -> i64 {
 
 fn lint_rule_import_check(cx: i64, one: i64, out: i64) -> i64 {
     let src: i64 = lint_cx_src(cx);
-    if lint_rule_import_named(cx, one) == 1 || lint_rule_import_hit(cx, lint_node_a(one)) == 1 {
+    if lint_rule_import_named(cx, one) + lint_rule_import_hit(cx, lint_node_a(one)) + lint_node_b(one) > 0 {
         return 0;
     }
     let m: i64 = lint_find_add(out, 4, lint_node_start(one), lint_node_end(one));

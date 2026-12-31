@@ -5,7 +5,7 @@
 // Lint tool: the files of a run, and the words of an import.
 // File set words: 0 what answers for an import: the module system on the command line, the list
 // of the modules in a request, 1 the file records, 2 the parser state, 3 the module names of a request
-// in their order, or 0. A record holds the path,
+// in their order, or 0, 4 its modules for lint_given.mind, or 0. A record holds the path,
 // the name that others import and the context of a file.
 
 import lint_adapter;
@@ -14,11 +14,12 @@ import lint_rule_import;
 import lint_tree;
 
 pub fn lint_set_new(answers: i64) -> i64 {
-    let s: i64 = __mind_alloc(32);
+    let s: i64 = __mind_alloc(40);
     __mind_store_i64(s, answers);
     __mind_store_i64(s + 8, lint_new());
     __mind_store_i64(s + 16, lint_read_parser());
     __mind_store_i64(s + 24, 0);
+    __mind_store_i64(s + 32, 0);
     s
 }
 pub fn lint_set_answers(s: i64) -> i64 {
@@ -36,6 +37,14 @@ pub fn lint_set_order(s: i64) -> i64 {
 pub fn lint_set_put_order(s: i64, order: i64) -> i64 {
     __mind_store_i64(s + 24, order);
     order
+}
+
+pub fn lint_set_given(s: i64) -> i64 {
+    __mind_load_i64(s + 32)
+}
+pub fn lint_set_put_given(s: i64, given: i64) -> i64 {
+    __mind_store_i64(s + 32, given);
+    given
 }
 
 pub fn lint_set_record(path: i64, name: i64, cx: i64) -> i64 {

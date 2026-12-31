@@ -6,14 +6,16 @@
 // manifest governs, who may write it, which files are the sources, what a module is named and what
 // an import names: the lint has no rule for these, it asks.
 // Words of a system: 0 that of the package, 1 the reader of the manifest, 2 the names that each
-// module exports, by its number, 3 the standard library: 0 not opened, 1 open, -1 not there,
-// 4 = 1 for one file in a project. A value of the manifest is the record of the package.
+// module exports, by its number, 3 how many modules of the standard library are open: 0 when nobody
+// asked for one, -1 when its folder is not there, 4 = 1 for one file in a project, 5 the modules for
+// lint_given.mind. A value of the manifest is the record of the package.
 
 import front_buf;
 import lint_adapter;
 import lint_bimap;
 import lint_bytes;
 import lint_file;
+import lint_given;
 import lint_path;
 import lint_refuse;
 import lint_scope;
@@ -46,13 +48,14 @@ pub fn lint_project_new(std: i64) -> i64 {
         return 0;
     }
     lint_path_seal(env);
-    let p: i64 = __mind_alloc(40);
+    let p: i64 = __mind_alloc(48);
     let mo: i64 = mo_new();
     __mind_store_i64(p, mo);
     __mind_store_i64(p + 8, 0);
     __mind_store_i64(p + 16, lint_new());
     __mind_store_i64(p + 24, 0);
     __mind_store_i64(p + 32, 0);
+    __mind_store_i64(p + 40, lint_new());
     mo_set_version(mo, lint_path_at(lint_path_new(lint_project_version())));
     mo_set_place(mo, lint_file_word(env, "HOME="), lint_file_word(env, "MINDC_TRUST_DIR="));
     mo_set_std(mo, lint_path_at(std));
@@ -414,10 +417,7 @@ pub fn lint_project_names(p: i64, one: i64) -> i64 {
     let mut m: i64 = lint_project_module(p, name);
     if m < 0 && lint_set_is_std(one) == 1 {
         if __mind_load_i64(p + 24) == 0 {
-            __mind_store_i64(p + 24, 1);
-            if mo_std_open(__mind_load_i64(p)) < 0 {
-                __mind_store_i64(p + 24, 0 - 1)
-            }
+            __mind_store_i64(p + 24, mo_std_open(__mind_load_i64(p)))
         }
         if __mind_load_i64(p + 24) < 0 {
             return 0 - 1;
@@ -428,4 +428,57 @@ pub fn lint_project_names(p: i64, one: i64) -> i64 {
         return 0;
     }
     lint_project_exports(p, m)
+}
+
+// The functions of the module `m` for lint_given.mind: with an `export` list those that it names, else
+// those with `pub` and those of `extern "C"`. Then the words of the list that `m` does not declare.
+fn lint_project_give(mo: i64, m: i64, to: i64) -> i64 {
+    let words: i64 = mo_get(mo_file(mo, m), 104);
+    let mut k: i64 = 0;
+    while k < mo_decl_count(mo, m) {
+        let de: i64 = mo_decl(mo, m, k);
+        let kind: i64 = mo_de_kind(de);
+        if mo_de_out(de) == 1 && (kind == 7 || kind == 1 && (words != 0 || mo_de_pub(de) == 1)) {
+            lint_given_name(to, 1, mo_name_addr(mo, mo_de_name(de)), mo_name_len(mo, mo_de_name(de)))
+        }
+        k = k + 1;
+    }
+    let mut i: i64 = 0;
+    while words != 0 && i < grow_len(words) {
+        k = 0;
+        while k < mo_decl_count(mo, m) && mo_de_name(mo_decl(mo, m, k)) != grow_get(words, i) {
+            k = k + 1;
+        }
+        if k == mo_decl_count(mo, m) {
+            lint_given_name(to, 0, mo_name_addr(mo, grow_get(words, i)), mo_name_len(mo, grow_get(words, i)))
+        }
+        i = i + 1;
+    }
+    i
+}
+
+// The modules of the set and behind them those of the standard library that are open, for
+// lint_given.mind. The list is made again when the standard library was opened after it.
+pub fn lint_project_given(p: i64) -> i64 {
+    let mo: i64 = __mind_load_i64(p);
+    let count: i64 = mo_count(mo) + __mind_load_i64(p + 24);
+    if lint_len(__mind_load_i64(p + 40)) == count {
+        return __mind_load_i64(p + 40);
+    }
+    let all: i64 = lint_new();
+    let mut m: i64 = 0;
+    while m < count {
+        let to: i64 = lint_given_new(mo_name_addr(mo, mo_key(mo, m)), mo_name_len(mo, mo_key(mo, m)));
+        lint_project_give(mo, m, to);
+        let mut k: i64 = 0;
+        while k < mo_import_count(mo, m) {
+            let path: i64 = mo_im_path(mo_import(mo, m, k));
+            lint_given_import(to, mo_im_pub(mo_import(mo, m, k)), mo_name_addr(mo, path), mo_name_len(mo, path));
+            k = k + 1;
+        }
+        lint_push(all, to);
+        m = m + 1;
+    }
+    __mind_store_i64(p + 40, all);
+    all
 }

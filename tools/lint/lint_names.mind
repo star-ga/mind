@@ -8,6 +8,7 @@
 
 import lint_adapter;
 import lint_bytes;
+import lint_given;
 import lint_path;
 import lint_scope;
 import lint_sort;
@@ -148,4 +149,98 @@ pub fn lint_names_find(s: i64, one: i64) -> i64 {
     let found: i64 = lint_set_cx(lint_at(lint_set_answers(s), m));
     lint_read_read(lint_set_parser(s), found);
     lint_names_of(found)
+}
+
+// What the items declare with the name [lo, hi): 0 nothing, 1 a function, 2 something else.
+fn lint_names_kind(items: i64, lo: i64, hi: i64) -> i64 {
+    let mut found: i64 = 0;
+    let mut i: i64 = 0;
+    while found == 0 && i < lint_len(items) {
+        let one: i64 = lint_at(items, i);
+        let k: i64 = lint_node_kind(one);
+        if k == lint_k_block() {
+            found = lint_names_kind(lint_node_list(one), lo, hi);
+        }
+        if k == lint_k_extern() {
+            found = lint_given_has(lint_node_list(one), lo, hi);
+        }
+        if k >= lint_k_fn() && k <= lint_k_const() && lint_node_name_hi(one) - lint_node_name_lo(one) == hi - lo && lint_same(lint_node_name_lo(one), lo, hi - lo) == 1 {
+            found = if k == lint_k_fn() {
+                1
+            } else {
+                2
+            };
+        }
+        i = i + 1;
+    }
+    found
+}
+
+// The imports of a list of items, for lint_given.mind.
+fn lint_names_import(to: i64, items: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < lint_len(items) {
+        let one: i64 = lint_at(items, i);
+        if lint_node_kind(one) == lint_k_import() {
+            let path: i64 = lint_set_name(one);
+            lint_given_import(to, lint_node_flag(one), lint_path_at(path), lint_len(path))
+        }
+        if lint_node_kind(one) == lint_k_block() {
+            lint_names_import(to, lint_node_list(one))
+        }
+        i = i + 1;
+    }
+    i
+}
+
+// One module for lint_given.mind. Of a file with an `export` list another file can call what the list
+// names, of each other one the functions with `pub`, the extern ones and those of a table.
+fn lint_names_module(r: i64) -> i64 {
+    let cx: i64 = lint_set_cx(r);
+    let to: i64 = lint_given_new(lint_path_at(lint_set_key(r)), lint_len(lint_set_key(r)));
+    if lint_cx_dropped(cx) == 1 {
+        return to;
+    }
+    let items: i64 = lint_cx_items(cx);
+    lint_names_import(to, items);
+    let words: i64 = lint_new();
+    let listed: i64 = lint_names_listed(words, items);
+    let shown: i64 = if listed > 0 {
+        words
+    } else {
+        lint_cx_get(cx, 19)
+    };
+    let mut i: i64 = 0;
+    while i < lint_len(shown) {
+        let lo: i64 = lint_at(shown, i);
+        let hi: i64 = lint_at(shown, i + 1);
+        let kind: i64 = lint_names_kind(items, lo, hi);
+        if kind < 2 {
+            lint_given_name(to, kind, lo, hi - lo)
+        }
+        i = i + 2;
+    }
+    let made: i64 = lint_cx_get(cx, 2);
+    i = 0;
+    while listed == 0 && i < lint_len(made) {
+        lint_given_name(to, 1, lint_path_at(lint_at(made, i)), lint_len(lint_at(made, i)));
+        i = i + 1;
+    }
+    to
+}
+
+// The modules of the request for lint_given.mind, in their order.
+pub fn lint_names_given(s: i64) -> i64 {
+    if lint_set_given(s) != 0 {
+        return lint_set_given(s);
+    }
+    let files: i64 = lint_set_answers(s);
+    let all: i64 = lint_new();
+    let mut i: i64 = 0;
+    while i < lint_len(files) {
+        lint_read_read(lint_set_parser(s), lint_set_cx(lint_at(files, i)));
+        lint_push(all, lint_names_module(lint_at(files, i)));
+        i = i + 1;
+    }
+    lint_set_put_given(s, all)
 }

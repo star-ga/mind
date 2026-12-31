@@ -313,6 +313,45 @@ pub fn lint_read_values(st: i64) -> i64 {
     out
 }
 
+// Put the name of each function that the file calls into `out` once, as an address pair.
+fn lint_read_called(st: i64, out: i64) -> i64 {
+    let seen: i64 = __mind_alloc(stab_count(st_stab(st)) + 1);
+    let mut id: i64 = 0;
+    while id <= stab_count(st_stab(st)) {
+        __mind_store_i8(seen + id, 0);
+        id = id + 1;
+    }
+    id = 1;
+    while id <= st_nodes(st) {
+        if node_is(st, id, nk_call()) == 1 && __mind_load_i8(seen + node_a(st, id)) == 0 {
+            __mind_store_i8(seen + node_a(st, id), 1);
+            lint_read_pair(st, out, node_a(st, id))
+        }
+        id = id + 1;
+    }
+    id
+}
+
+// The same for the functions that another file can call: those with `pub`, and those of `extern "C"`.
+fn lint_read_shown(st: i64, items: i64, out: i64) -> i64 {
+    let mut i: i64 = 0;
+    while i < ivec_len(items) {
+        let n: i64 = ivec_get(items, i);
+        let k: i64 = node_kind(st, n);
+        if k - nk_fn_def() == 0 && node_b(st, n) == 1 || k - part_extern_fn() == 0 {
+            lint_read_pair(st, out, node_a(st, n))
+        }
+        if k - nk_extern_block() == 0 {
+            lint_read_shown(st, node_d(st, n), out)
+        }
+        if k - nk_module_block() == 0 {
+            lint_read_shown(st, node_b(st, n), out)
+        }
+        i = i + 1;
+    }
+    i
+}
+
 pub fn lint_read_read(st: i64, cx: i64) -> i64 {
     if lint_cx_put(cx, 3, lint_cx_get(cx, 3) + 1) > 1 {
         return 0;
@@ -331,6 +370,8 @@ pub fn lint_read_read(st: i64, cx: i64) -> i64 {
     let _n: i64 = lint_cx_put(cx, 12, stab_count(st_stab(st)) + 1);
     let _v: i64 = lint_cx_put(cx, 16, lint_read_values(st));
     let _p: i64 = lint_cx_put(cx, 17, lint_prints_read(st, items));
+    let _c: i64 = lint_read_called(st, lint_cx_get(cx, 18));
+    let _s: i64 = lint_read_shown(st, items, lint_cx_get(cx, 19));
     lint_cx_put(cx, 8, lint_read_list(st, items))
 }
 
