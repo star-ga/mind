@@ -463,6 +463,16 @@ pub fn governing_backend(paths: &[String]) -> Result<Option<Backend>> {
     Ok(governing_manifest(paths)?.and_then(|(_, manifest)| manifest.build.backend))
 }
 
+/// The backend of `mindc build <paths>` with the flag `flag`, and which input selected it. `mindc
+/// check` asks it too, without a flag: it says of a file what the build of that file says.
+pub fn build_route(
+    paths: &[String],
+    flag: Option<&str>,
+) -> Result<(Backend, BackendSource), String> {
+    let declared = governing_backend(paths).map_err(|e| format!("{e:#}"))?;
+    select_backend(flag, declared)
+}
+
 /// The root and manifest that govern `mindc build <paths>` (see
 /// [`governing_backend`] for the discovery); `None` when none governs or loads.
 ///

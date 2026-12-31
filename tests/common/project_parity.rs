@@ -76,9 +76,22 @@ pub fn eval_passes(stem: &str, main: &str, modules: Modules, expected: i64) -> (
 
 /// `mindc check` of the project: the exit status and the output.
 pub fn check(stem: &str, main: &str, modules: Modules) -> (i32, String) {
+    check_in(&write(stem, main, modules, 0))
+}
+
+/// [`check`] of the project with `[build] backend = "mlir"`.
+pub fn check_for_mlir(stem: &str, main: &str, modules: Modules) -> (i32, String) {
+    let dir = write(stem, main, modules, 0);
+    let manifest = std::fs::read_to_string(dir.join("Mind.toml")).expect("the manifest");
+    let manifest = format!("{manifest}backend = \"mlir\"\n");
+    std::fs::write(dir.join("Mind.toml"), manifest).expect("write the manifest");
+    check_in(&dir)
+}
+
+fn check_in(dir: &std::path::Path) -> (i32, String) {
     let out = Command::new(require_mindc())
         .args(["check", "--no-fmt"])
-        .current_dir(write(stem, main, modules, 0))
+        .current_dir(dir)
         .output()
         .expect("spawn mindc check");
     (out.status.code().unwrap_or(-1), text(&out))

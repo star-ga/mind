@@ -531,9 +531,10 @@ number ends its line, a text does not. All its arguments are evaluated, from lef
 right, before it writes the first byte: `print("b=", f())` writes what `f` prints and
 then `b=`, and a stop in a later argument leaves nothing of this `print`.
 An MLIR build of 0.10.8 wrote each argument before it evaluated the next one. A `print` whose bytes can
-differ for that, as an argument behind the first one can write or can stop the program, gets the warning
-`print_order`. A call of a function in another file counts as one that writes. Write what stands first in
-a `print` of its own: `print("b="); print(f());`.
+differ for that in a run that ends well gets the warning `print_order`: an argument behind the first one
+can write, or can leave the function or a loop (`?`, `return`, `break`, `continue`). One that can only
+stop the program, as `t[i]` or `10 / z`, does not get it. A call of a function in another file counts as
+one that writes. Write what stands first in a `print` of its own: `print("b="); print(f());`.
 
 A record of the file and one of an import with the same name, that both have a function
 for the same method (`List` with `list_add`, twice), get the warning `two_records`:
@@ -924,10 +925,10 @@ lowers them today: `mindc build --backend native` does not admit them yet.
 
 `E2003` also refuses a call of a std function that the build does not have. A function without `pub` of
 `std.vec`, `std.map` or `std.string` is a part of that module alone. `now_ns` of `std.time` is built
-by the native back end alone (`mindc build --backend native`). `mindc check` and the MLIR build
-refuse the call: there, call `hio_now_unix()` of `std.https_io` for the seconds of the system
-clock, or `hio_now_mono_ms()` for the milliseconds of a duration. `--emit-mic3` and
-`--emit-evidence` run nothing and keep a call of `now_ns`.
+by the native back end alone. The MLIR build refuses the call, and so does `mindc check` of a file whose
+manifest says `[build] backend = "mlir"`: there, call `hio_now_unix()` of `std.https_io` for the
+seconds of the system clock, or `hio_now_mono_ms()` for the milliseconds of a duration. `--emit-mic3`
+and `--emit-evidence` run nothing and keep a call of `now_ns`.
 
 `E2042` refuses a file that imports a local, non-`std` module when no
 `Mind.toml` governs it (in its directory or a parent). `mindc build <file>`

@@ -31,7 +31,8 @@ use std::path::{Path, PathBuf};
 use crate::fmt::replace::{read_source, replace_source};
 use crate::lint::rules::register_defaults;
 use crate::lint::{check_source as lint_source, mind_twin::agree, rule::RuleRegistry};
-use crate::project::{MindcraftConfig, ProjectManifest, RuleSeverity};
+use crate::project::toolchain_pin::build_route;
+use crate::project::{Backend, MindcraftConfig, ProjectManifest, RuleSeverity};
 use crate::std_qualified::unbuilt;
 #[cfg(feature = "std-surface")]
 use crate::type_checker::const_values::cycles;
@@ -706,7 +707,19 @@ fn check_types(path: &Path, source: &str, out: &mut Vec<CheckDiagnostic>) {
     let types = cycles::with_unread(types, &module, source, file_name);
     let types = crate::eval::closures::one_report(closures, types);
     push_compiler_diags(path, types, out);
-    push_compiler_diags(path, unbuilt::calls(&module, source, file_name), out);
+    let unbuilt = unbuilt::calls(&module, source, file_name);
+    if !unbuilt.is_empty() && !built_by_native(path) {
+        push_compiler_diags(path, unbuilt, out);
+    }
+}
+
+/// Does `mindc build` of the file at `path`, without a flag, take the native back end? It has the
+/// functions that no MLIR build has. A manifest that does not load names no back end.
+fn built_by_native(path: &Path) -> bool {
+    let route = path
+        .to_str()
+        .map(|path| build_route(&[path.to_string()], None));
+    matches!(route, Some(Ok((Backend::Native, _))))
 }
 
 /// Re-emit compiler `Diagnostic`s as `check`-schema diagnostics.

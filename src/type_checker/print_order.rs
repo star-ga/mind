@@ -4,43 +4,20 @@
 
 //! The warning `print_order`: a `print` works out all its arguments before it writes its first byte.
 //!
-//! An MLIR build of 0.10.8 wrote each argument before it worked out the next one. The bytes differ
-//! where an argument behind the first one writes, or stops the program. A call of a function whose
-//! body is not known here counts as one that writes.
+//! An MLIR build of 0.10.8 wrote each argument before it worked out the next one. The bytes of a run
+//! that ends well differ where an argument behind the first one writes, or leaves the function or a
+//! loop: `?`, `return`, `break`, `continue`. A call of a function whose body is not known here counts
+//! as one that writes. An argument that can only stop the program, as an index or a division, has no
+//! warning.
 // Rust today; the MIND replacement is the type pass of the self-hosted checker.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::resolve::{bare_variants::is_builtin_fn, io_calls::is_name};
 use super::{Pretty, diag_from_span, nerve_walk};
-use crate::ast::{BinOp, FnDefData, Literal, Module, Node, Param, TypeAnn};
+use crate::ast::{FnDefData, Literal, Module, Node};
 use crate::diagnostics::{PRINT_ORDER_CODE, Severity};
 use crate::ir::is_write;
-
-/// What the evaluation of a value does beside giving the value.
-#[derive(Clone, Copy, Default)]
-struct Acts {
-    writes: bool,
-    stops: bool,
-}
-
-impl Acts {
-    const WRITES: Acts = Acts {
-        writes: true,
-        stops: false,
-    };
-    const STOPS: Acts = Acts {
-        writes: false,
-        stops: true,
-    };
-
-    fn and(self, other: Acts) -> Acts {
-        Acts {
-            writes: self.writes || other.writes,
-            stops: self.stops || other.stops,
-        }
-    }
-}
 
 /// The functions of `items` by their names, those of an `impl` and of a `module` block too.
 fn functions<'m>(items: &'m [Node], out: &mut BTreeMap<&'m str, &'m FnDefData>) {
@@ -67,53 +44,6 @@ const LEAVE: [&str; 8] = [
     "__mind_sys_kill",
 ];
 
-type Floats<'n> = BTreeSet<&'n str>;
-
-fn is_float_type(ty: &TypeAnn) -> bool {
-    matches!(ty, TypeAnn::ScalarF32 | TypeAnn::ScalarF64)
-}
-
-/// Is `node` a float for sure? A division of floats stops no program.
-fn is_float(node: &Node, floats: &Floats) -> bool {
-    match node {
-        Node::Lit(Literal::Float(_), _) => true,
-        Node::Lit(Literal::Ident(name), _) => floats.contains(name.as_str()),
-        Node::As { ty, .. } => is_float_type(ty),
-        Node::Binary { left, right, .. } => is_float(left, floats) || is_float(right, floats),
-        Node::Paren(inner, _) | Node::Neg { operand: inner, .. } => is_float(inner, floats),
-        _ => false,
-    }
-}
-
-/// The names of `params` and below `nodes` that are floats each time they are declared.
-fn floats<'n>(params: &'n [Param], nodes: &'n [Node]) -> Floats<'n> {
-    fn note<'n>(name: &'n str, float: bool, [found, others]: &mut [Floats<'n>; 2]) {
-        _ = if float { found } else { others }.insert(name);
-    }
-    let mut names = [Floats::new(), Floats::new()];
-    for param in params {
-        note(&param.name, is_float_type(&param.ty), &mut names);
-    }
-    for node in nodes {
-        nerve_walk::walk(node, &mut |node| match node {
-            Node::FnDef(function, _) => {
-                for param in &function.params {
-                    note(&param.name, is_float_type(&param.ty), &mut names);
-                }
-            }
-            Node::Let {
-                name, ann, value, ..
-            } => {
-                let written = ann.as_ref().map(is_float_type);
-                let float = written.unwrap_or_else(|| is_float(value, &names[0]));
-                note(name, float, &mut names);
-            }
-            _ => {}
-        });
-    }
-    &names[0] - &names[1]
-}
-
 /// A function by its module (`""` for the file) and its name.
 type Key = (String, String);
 
@@ -123,8 +53,8 @@ struct Known<'m> {
     /// The names of the modules that are no part of std, as a call writes them.
     modules: Vec<&'m str>,
     std: Vec<String>,
-    /// What each function does by itself, and the functions that it calls.
-    asked: BTreeMap<Key, (Acts, Vec<Key>)>,
+    /// Does each function write by itself, and the functions that it calls.
+    asked: BTreeMap<Key, (bool, Vec<Key>)>,
 }
 
 impl<'m> Known<'m> {
@@ -147,23 +77,26 @@ impl<'m> Known<'m> {
         }
     }
 
-    /// What the evaluation of `value` does, with each function that it reaches.
-    fn acts(&mut self, value: &Node, floats: &Floats) -> Acts {
+    /// Does the evaluation of `value` write, by itself or in a function that it reaches?
+    fn writes(&mut self, value: &Node) -> bool {
         let mut open = Vec::new();
-        let mut found = self.direct(value, "", floats, &mut open);
+        let mut found = self.direct(value, "", &mut open);
         let mut seen = BTreeSet::new();
         while let Some(key) = open.pop() {
-            if found.writes || !seen.insert(key.clone()) {
+            if found {
+                return true;
+            }
+            if !seen.insert(key.clone()) {
                 continue;
             }
             let (own, calls) = self.function(&key);
-            found = found.and(own);
+            found = own;
             open.extend(calls);
         }
         found
     }
 
-    fn function(&mut self, key: &Key) -> (Acts, Vec<Key>) {
+    fn function(&mut self, key: &Key) -> (bool, Vec<Key>) {
         if let Some(known) = self.asked.get(key) {
             return known.clone();
         }
@@ -172,46 +105,28 @@ impl<'m> Known<'m> {
             "" => self.of_file.get(name).copied(),
             _ => of_std::function(&self.std, name, home).map(|(_, function)| function),
         };
-        let (mut own, mut calls) = (Acts::default(), Vec::new());
-        if let Some(function) = function {
-            let floats = floats(&function.params, &function.body);
-            for node in &function.body {
-                own = own.and(self.direct(node, home, &floats, &mut calls));
-            }
+        let (mut own, mut calls) = (false, Vec::new());
+        for node in function.iter().flat_map(|function| &function.body) {
+            own |= self.direct(node, home, &mut calls);
         }
         self.asked.insert(key.clone(), (own, calls.clone()));
         (own, calls)
     }
 
-    /// What `node` does by itself; the functions that it calls go into `calls`. A closure and a
+    /// Does `node` write by itself? The functions that it calls go into `calls`. A closure and a
     /// function inside of it do nothing where they stand.
-    fn direct(&self, node: &Node, home: &str, floats: &Floats, calls: &mut Vec<Key>) -> Acts {
-        let divides = |right: &Node| match right {
-            Node::Lit(Literal::Int(number), _) => *number == 0,
-            Node::Lit(Literal::Float(_), _) => false,
-            _ => true,
-        };
+    fn direct(&self, node: &Node, home: &str, calls: &mut Vec<Key>) -> bool {
         let mut found = match node {
-            Node::Closure(..) | Node::FnDef(..) => return Acts::default(),
-            Node::Print { .. } => Acts::WRITES,
+            Node::Closure(..) | Node::FnDef(..) => return false,
+            Node::Print { .. } => true,
             Node::Call { callee, .. } => self.call(callee, home, calls),
             Node::MethodCall {
                 receiver, method, ..
             } => self.method(receiver, method, home, calls),
-            Node::Binary {
-                op: BinOp::Div | BinOp::Mod,
-                right,
-                ..
-            } if !is_float(node, floats) && divides(right) => Acts::STOPS,
-            Node::IndexAccess { .. }
-            | Node::IndexAssign { .. }
-            | Node::SliceRange { .. }
-            | Node::Assert { .. }
-            | Node::Try { .. } => Acts::STOPS,
-            _ => Acts::default(),
+            _ => false,
         };
         nerve_walk::for_each_child(node, &mut |child| {
-            found = found.and(self.direct(child, home, floats, calls));
+            found |= self.direct(child, home, calls);
         });
         found
     }
@@ -225,31 +140,25 @@ impl<'m> Known<'m> {
         Some((module, name.to_string()))
     }
 
-    fn call(&self, callee: &str, home: &str, calls: &mut Vec<Key>) -> Acts {
+    fn call(&self, callee: &str, home: &str, calls: &mut Vec<Key>) -> bool {
         let (of, name) = callee.rsplit_once(['.', ':']).unwrap_or(("", callee));
         let other = self.modules.contains(&of.rsplit('.').next().unwrap_or(of));
         let found = (!other).then(|| self.declared(name, home)).flatten();
         if let Some(key) = found {
             calls.push(key);
-            return Acts::default();
+            return false;
         }
         // A variant with a value: `Some(x)`, `E::V(x)`. No function has the name.
         let variant = !other && name.starts_with(char::is_uppercase);
         let quiet = variant || is_builtin_fn(name) || crate::number_fns::find(callee).is_some();
-        if other || is_name(name) || is_write(name) || !quiet || LEAVE.contains(&name) {
-            Acts::WRITES
-        } else if name == "__mind_argv" {
-            Acts::STOPS
-        } else {
-            Acts::default()
-        }
+        other || is_name(name) || is_write(name) || !quiet || LEAVE.contains(&name)
     }
 
     /// A method is a function of the file or of std behind the name of a type, or one of a value.
-    fn method(&self, receiver: &Node, method: &str, home: &str, calls: &mut Vec<Key>) -> Acts {
+    fn method(&self, receiver: &Node, method: &str, home: &str, calls: &mut Vec<Key>) -> bool {
         if let Node::Lit(Literal::Ident(name), _) = receiver {
             if self.modules.contains(&name.as_str()) {
-                return Acts::WRITES;
+                return true;
             }
             // `io.print_bytes(..)`: a function of std behind the name of its module.
             if self
@@ -268,11 +177,7 @@ impl<'m> Known<'m> {
         for kind in ["string", "vec", "map"] {
             calls.extend(self.declared(&format!("{kind}_{method}"), home));
         }
-        match method {
-            "unwrap" | "unwrap_err" | "expect" => Acts::STOPS,
-            _ if is_write(method) => Acts::WRITES,
-            _ => Acts::default(),
-        }
+        is_write(method)
     }
 }
 
@@ -329,6 +234,21 @@ mod of_std {
     }
 }
 
+/// Does the evaluation of `node` leave the `print` for the end of its function or of a loop around it?
+/// A closure is left alone, and so is a loop inside of `node`: `looped` says that one stands there.
+fn leaves(node: &Node, looped: bool) -> bool {
+    let looped = match node {
+        Node::Closure(..) | Node::FnDef(..) => return false,
+        Node::Try { .. } | Node::Return { .. } => return true,
+        Node::Break { .. } | Node::Continue { .. } => return !looped,
+        Node::While { .. } | Node::For { .. } | Node::ForEach { .. } => true,
+        _ => looped,
+    };
+    let mut found = false;
+    nerve_walk::for_each_child(node, &mut |child| found |= leaves(child, looped));
+    found
+}
+
 /// What the warning says behind the reason.
 const WAY_OUT: &str = "an MLIR build of 0.10.8 wrote the arguments in front of it first: write \
                        what stands first in a `print` of its own";
@@ -336,7 +256,6 @@ const WAY_OUT: &str = "an MLIR build of 0.10.8 wrote the arguments in front of i
 pub(super) fn check(module: &Module, src: &str, file: Option<&str>, errors: &mut Vec<Pretty>) {
     let mut known = None;
     for item in &module.items {
-        let mut names = None;
         nerve_walk::walk(item, &mut |node| {
             let Node::Print { args, span } = node else {
                 return;
@@ -344,20 +263,18 @@ pub(super) fn check(module: &Module, src: &str, file: Option<&str>, errors: &mut
             let empty =
                 |arg: &Node| matches!(arg, Node::Lit(Literal::Str(text), _) if text.is_empty());
             let first = args.iter().position(|arg| !empty(arg));
-            let later = args.iter().skip(first.map_or(args.len(), |at| at + 1));
-            let mut acts = Acts::default();
-            for arg in later {
-                let known = known.get_or_insert_with(|| Known::of(module));
-                let names = names.get_or_insert_with(|| floats(&[], std::slice::from_ref(item)));
-                acts = acts.and(known.acts(arg, names));
-            }
-            let reason = match acts {
-                Acts { writes: true, .. } => "can write, and it runs",
-                Acts { stops: true, .. } => "can stop the program, and it runs",
-                _ => return,
+            let later = &args[first.map_or(args.len(), |at| at + 1)..];
+            let mut writes =
+                |arg: &Node| known.get_or_insert_with(|| Known::of(module)).writes(arg);
+            let reason = if later.iter().any(&mut writes) {
+                "can write"
+            } else if later.iter().any(|arg| leaves(arg, false)) {
+                "can leave the function or the loop"
+            } else {
+                return;
             };
             let text = format!(
-                "a later argument of this `print` {reason} before the first byte of the `print`; {WAY_OUT}"
+                "a later argument of this `print` {reason}, and it runs before the first byte of the `print`; {WAY_OUT}"
             );
             let mut warning = diag_from_span(src, file, text, *span, PRINT_ORDER_CODE);
             warning.severity = Severity::Warning;

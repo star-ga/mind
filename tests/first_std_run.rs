@@ -18,10 +18,10 @@
 mod common;
 use common::project_parity::{
     Modules, assert_both, assert_both_true, assert_build, assert_native_equal_or_refused,
-    assert_refused, check, eval_passes,
+    assert_refused, check, check_for_mlir, eval_passes,
 };
 
-/// The words of the refusal of the one function of std that no back end has.
+/// The words of the refusal of the one function of std that no MLIR build has.
 const NO_CLOCK: [&str; 3] = [
     "E2003",
     "`now_ns` of `std.time` is in no build",
@@ -105,7 +105,26 @@ fn a_function_of_std_has_one_meaning_in_each_file_of_a_program() {
 
 /// `check` and the build refuse `main` with `words`, and no tool behind them says a word.
 fn refused_by_name(stem: &str, main: &str, modules: Modules, words: &[&str]) {
+    refused_with(check(stem, main, modules), stem, main, modules, words);
+}
+
+/// The clock of std is refused in an MLIR build, in `mindc test` and in the check of a project that
+/// names the MLIR back end. The native build has it, so the check of a project that names none says
+/// nothing.
+fn clock_refused(stem: &str, main: &str, modules: Modules) {
     let (status, said) = check(stem, main, modules);
+    assert_eq!(status, 0, "{stem}: for the native build\n{said}");
+    let mlir = check_for_mlir(stem, main, modules);
+    refused_with(mlir, stem, main, modules, &NO_CLOCK);
+}
+
+fn refused_with(
+    (status, said): (i32, String),
+    stem: &str,
+    main: &str,
+    modules: Modules,
+    words: &[&str],
+) {
     assert_ne!(status, 0, "{stem}: check takes it\n{main}");
     for word in words {
         assert!(said.contains(word), "{stem}: {word:?} is absent\n{said}");
@@ -139,10 +158,10 @@ fn a_private_function_of_std_that_no_build_has_is_refused_in_check() {
     }
 }
 
-/// The one function of std that calls a symbol of no back end: a call is refused by its name, in
-/// check and in each build, with the form to write.
+/// The one function of std that calls a symbol of no MLIR build: a call is refused by its name, with
+/// the form to write.
 #[test]
-fn a_function_of_std_that_no_back_end_has_is_refused_in_check() {
+fn a_function_of_std_that_no_mlir_build_has_is_refused_in_check() {
     for (name, main) in [
         (
             "bare",
@@ -159,7 +178,7 @@ fn a_function_of_std_that_no_back_end_has_is_refused_in_check() {
              t = c.now_ns(); } return t; }\n",
         ),
     ] {
-        refused_by_name(&format!("first_clock_{name}"), main, &[], &NO_CLOCK);
+        clock_refused(&format!("first_clock_{name}"), main, &[]);
     }
 }
 
@@ -210,7 +229,7 @@ fn a_function_that_no_import_gives_does_not_stand_in_for_the_one_of_std() {
         ),
     ];
     for (name, main, modules) in rows {
-        refused_by_name(&format!("first_clock_{name}"), main, modules, &NO_CLOCK);
+        clock_refused(&format!("first_clock_{name}"), main, modules);
     }
 }
 
@@ -365,4 +384,75 @@ fn a_constant_does_not_take_the_function_of_a_file_that_it_does_not_import() {
             assert_refused(&stem, main, modules, &words);
         }
     }
+}
+
+/// `mindc check` says of a call of the clock what `mindc build` of the file says: the manifest that
+/// governs the file names the back end, else the default one has the function.
+#[test]
+fn check_asks_the_back_end_that_builds_the_file() {
+    let root = common::scratch_dir("first_clock_routes");
+    let time = "import std.time;\nfn main() -> i64 { let t = now_ns(); return 0; }\n";
+    let word = "import std.time;\nfn main() -> i64 { let t = time.now_ns(); return 0; }\n";
+    let own = "fn now_ns() -> i64 { return 0; }\nfn main() -> i64 { return now_ns(); }\n";
+    let manifest = |backend: &str| {
+        let head =
+            "[package]\nname = \"p\"\nversion = \"0.1.0\"\n\n[build]\nentry = \"main.mind\"\n";
+        Some(format!("{head}{backend}"))
+    };
+    let run = |dir: &std::path::Path, args: &[&str]| {
+        let mut command = std::process::Command::new(common::require_mindc());
+        let out = command.args(args).current_dir(dir).output();
+        let out = out.expect("spawn mindc");
+        let log = [out.stdout, out.stderr].concat();
+        (
+            out.status.success(),
+            String::from_utf8_lossy(&log).into_owned(),
+        )
+    };
+    let (native, mlir) = ("backend = \"native\"\n", "backend = \"mlir\"\n");
+    for (name, toml, main, takes) in [
+        ("alone", None, time, true),
+        ("alone_word", None, word, true),
+        ("default", manifest(""), time, true),
+        ("native", manifest(native), time, true),
+        ("native_word", manifest(native), word, true),
+        ("mlir", manifest(mlir), time, false),
+        ("mlir_word", manifest(mlir), word, false),
+        ("mlir_own", manifest(mlir), own, true),
+        ("native_own", manifest(native), own, true),
+    ] {
+        let dir = root.join(name);
+        std::fs::create_dir_all(dir.join(".git")).expect("a folder of its own");
+        std::fs::write(dir.join("main.mind"), main).expect("write the program");
+        if let Some(toml) = toml {
+            std::fs::write(dir.join("Mind.toml"), toml).expect("write the manifest");
+        }
+        // From the folder of the file, and from the one above it: the manifest of the file counts.
+        let far = format!("{name}/main.mind");
+        for (at, file) in [(&dir, "main.mind"), (&root, far.as_str())] {
+            let (ok, log) = run(at, &["check", "--no-fmt", file]);
+            assert_eq!(ok, takes, "{name}: check {file}\n{log}");
+            assert_eq!(log.contains(NO_CLOCK[1]), !takes, "{name}: {file}\n{log}");
+        }
+        let (ok, log) = run(&dir, &["build", "--no-cache", "--out=p.bin", "main.mind"]);
+        #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+        if main != word {
+            // The native back end refuses the word of a module by a rule of its own.
+            assert_eq!(ok, takes, "{name}: the build\n{log}");
+        }
+        assert_eq!(
+            log.contains(NO_CLOCK[1]),
+            !takes,
+            "{name}: the build {ok}\n{log}"
+        );
+    }
+    // One check of a folder with both: each file is asked for its own manifest.
+    let (ok, log) = run(&root, &["check", "--no-fmt", "."]);
+    assert!(!ok, "a folder with both\n{log}");
+    let told: Vec<_> = log
+        .lines()
+        .filter(|line| line.contains(NO_CLOCK[1]))
+        .collect();
+    assert_eq!(told.len(), 2, "one line for each project of MLIR\n{log}");
+    assert!(told.iter().all(|line| line.contains("mlir")), "{told:?}");
 }
