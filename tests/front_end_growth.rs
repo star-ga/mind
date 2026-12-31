@@ -273,27 +273,32 @@ fn a_longer_way_to_a_field_does_not_double_with_each_step() {
 /// The work for a program of a few lines, in the build that a user has: the std surface is on.
 /// The mark is a fixed number and not the last release, so a step that a release brought is seen
 /// again in the next one. Whoever raises a mark says why at its line.
+///
+/// 30 Dec 2026: each mark is the exact count of this day. `check` keeps each parsed source for the
+/// build, 24 to 36 more in each program. It also asks which std modules another one gives on, about
+/// 10 more for the function and 60 for the layer. Release 0.10.8 took 5,384, 11,100, 9,330 and
+/// 10,294.
 #[test]
 fn a_small_program_stays_below_its_fixed_mark() {
     let marks = [
-        ("scalar", "1 + 2 * 3 - 4 / 2\n", 100),
+        ("scalar", "1 + 2 * 3 - 4 / 2\n", 126),
         (
             "function",
             "pub fn add(a: i64, b: i64) -> i64 { a + b }\n",
-            480,
+            482,
         ),
         (
             "matmul",
             "let a: Tensor[f32,(10,20)] = 1;\nlet b: Tensor[f32,(20,30)] = 1;\n\
              tensor.matmul(a, b)\n",
-            540,
+            518,
         ),
         (
             "mlp",
             "let input: Tensor[f32,(128,256)] = 0;\nlet weight: Tensor[f32,(256,128)] = 1;\n\
              let bias: Tensor[f32,(128)] = 0;\nlet m = tensor.matmul(input, weight);\n\
              let biased = m + bias;\ntensor.relu(biased)\n",
-            1330,
+            1357,
         ),
     ];
     let costs = marks.map(|(name, source, mark)| (name, compiled(source), mark));
