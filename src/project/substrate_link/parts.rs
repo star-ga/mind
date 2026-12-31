@@ -54,20 +54,23 @@ pub(crate) fn objects(
     finish: impl Fn(&Part) -> Result<()> + Sync,
 ) -> Result<Vec<PathBuf>> {
     let processors = std::thread::available_parallelism().map_or(1, |n| n.get());
-    side_by_side(parts.len(), processors.min(MOST), |at| {
+    let make = |at: usize| {
         parts[at].build(tools, target_triple)?;
         finish(&parts[at])
-    })?;
+    };
+    side_by_side(parts.len(), processors.min(MOST), |_| {}, make)?;
     lowered?;
     Ok(parts.into_iter().map(|part| part.object).collect())
 }
 
-/// Run `make` for each number below `count`, at most `threads` at one time. The numbers start in
-/// their order, and none starts behind a failed one, so the error is the first one in that order.
-/// No `make` runs any more when this returns. A further thread has the symbol namespace of this one.
+/// Run `make` for each number below `count`, at most `threads` at one time. The numbers are taken in
+/// their order. None starts behind a failed one, and one in front of it still does, so the error is
+/// the first one in that order. No `make` runs any more when this returns. A further thread has the
+/// symbol namespace of this one. `taken` hears each number before it starts: a test stops a thread there.
 fn side_by_side(
     count: usize,
     threads: usize,
+    taken: impl Fn(usize) + Sync,
     make: impl Fn(usize) -> Result<()> + Sync,
 ) -> Result<()> {
     let next = AtomicUsize::new(0);
@@ -76,7 +79,8 @@ fn side_by_side(
     let work = || {
         loop {
             let at = next.fetch_add(1, Ordering::Relaxed);
-            if at >= count || lock().is_some() {
+            taken(at);
+            if at >= count || lock().as_ref().is_some_and(|(first, _)| *first < at) {
                 break;
             }
             if let Err(error) = make(at) {
@@ -111,6 +115,7 @@ fn side_by_side(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Condvar;
     use std::time::Duration;
 
     #[test]
@@ -121,14 +126,14 @@ mod tests {
                 AtomicUsize::new(0),
                 AtomicUsize::new(0),
             );
-            side_by_side(20, threads, |at| {
+            let make = |at| {
                 most.fetch_max(now.fetch_add(1, Ordering::SeqCst) + 1, Ordering::SeqCst);
                 std::thread::sleep(Duration::from_millis(2));
                 now.fetch_sub(1, Ordering::SeqCst);
                 runs.lock().expect("the runs").push(at);
                 Ok(())
-            })
-            .expect("no error");
+            };
+            side_by_side(20, threads, |_| {}, make).expect("no error");
             let mut runs = runs.into_inner().expect("the runs");
             runs.sort_unstable();
             assert_eq!(runs, (0..20).collect::<Vec<_>>());
@@ -136,24 +141,90 @@ mod tests {
         }
     }
 
+    /// Something that has happened. No clock: the limit ends a test whose second thread never came.
+    #[derive(Default)]
+    struct Signal(Mutex<bool>, Condvar);
+
+    impl Signal {
+        fn give(&self) {
+            *self.0.lock().expect("the signal") = true;
+            self.1.notify_all();
+        }
+
+        fn wait(&self) {
+            let given = self.0.lock().expect("the signal");
+            let limit = Duration::from_secs(120);
+            let end = self.1.wait_timeout_while(given, limit, |given| !*given);
+            assert!(!end.expect("the signal").1.timed_out(), "no second thread");
+        }
+    }
+
+    /// The error of 30 parts on two threads, and the parts that started. Part 1 fails, or part 0, or both
+    /// (`fails`). `late` is the one of the two that goes on when the error of the other one is known, which
+    /// is when the thread of that one takes its next number, 2. It waits before it starts, or in its work.
+    fn two_parts(fails: [bool; 2], late: usize, before: bool) -> (String, Vec<usize>) {
+        let (known, begun, started) = (Signal::default(), Signal::default(), Mutex::default());
+        let taken = |at| match at {
+            2 => known.give(),
+            _ if at == late && before => {
+                begun.give();
+                known.wait();
+            }
+            _ => {}
+        };
+        let make = |at| {
+            Vec::push(&mut started.lock().expect("the parts"), at);
+            match at {
+                0 | 1 if at != late => begun.wait(),
+                0 | 1 if !before => {
+                    begun.give();
+                    known.wait();
+                }
+                _ => {}
+            }
+            match fails.get(at) {
+                Some(true) => Err(anyhow!("part {at}")),
+                _ => Ok(()),
+            }
+        };
+        let error = side_by_side(30, 2, taken, make).expect_err("an error");
+        let mut started = started.into_inner().expect("the parts");
+        started.sort_unstable();
+        (error.to_string(), started)
+    }
+
+    /// The error is the one of the first failed part, whichever error is known first, and no part starts
+    /// behind it. A signal gives each order of the two threads, so a loaded machine changes nothing.
+    // Mutants: a known error stops a part in front of it (red: the first line); each part starts; the error
+    // that comes last counts; the error that is known first counts.
     #[test]
-    fn the_error_is_the_first_one_in_the_order_and_all_work_has_ended() {
+    fn the_error_is_the_first_one_in_the_order_and_no_part_starts_behind_it() {
+        let both = |error: &str| (error.to_string(), vec![0, 1]);
+        assert_eq!(two_parts([true, true], 0, true), both("part 0"), "taken");
+        assert_eq!(two_parts([true, true], 0, false), both("part 0"), "running");
+        assert_eq!(two_parts([true, true], 1, false), both("part 0"), "behind");
+        assert_eq!(two_parts([false, true], 0, false), both("part 1"), "right");
+        assert_eq!(two_parts([true, false], 1, false), both("part 0"), "behind");
+    }
+
+    #[test]
+    fn all_work_has_ended_behind_an_error() {
         for threads in [1, 2, 8] {
             let (started, ended) = (AtomicUsize::new(0), AtomicUsize::new(0));
-            let error = side_by_side(30, threads, |at| {
+            let make = |at| {
                 started.fetch_add(1, Ordering::SeqCst);
-                // The later one of two errors comes first.
-                std::thread::sleep(Duration::from_millis(if at == 3 { 30 } else { 1 }));
+                std::thread::yield_now();
                 ended.fetch_add(1, Ordering::SeqCst);
                 match at {
                     3 | 4 => Err(anyhow!("part {at}")),
                     _ => Ok(()),
                 }
-            });
-            assert_eq!(error.expect_err("an error").to_string(), "part 3");
+            };
+            let error = side_by_side(30, threads, |_| {}, make).expect_err("an error");
+            assert_eq!(error.to_string(), "part 3", "{threads} threads");
             let started = started.into_inner();
             assert_eq!(started, ended.into_inner());
-            assert!(started < 30, "{started} started behind an error");
+            assert!(threads > 1 || started == 4, "{started} started");
         }
     }
 
@@ -162,18 +233,18 @@ mod tests {
         let names = std::collections::BTreeSet::from(["main".to_string()]);
         for names in [None, Some(names)] {
             let _names = names.clone().map(install_namespace);
-            side_by_side(16, 8, |_| {
+            let make = |_| {
                 std::thread::sleep(Duration::from_millis(2));
                 assert_eq!(installed_namespace(), names);
                 Ok(())
-            })
-            .expect("no error");
+            };
+            side_by_side(16, 8, |_| {}, make).expect("no error");
             assert_eq!(installed_namespace(), names, "the caller keeps its own");
         }
     }
 
     #[test]
     fn no_part_is_no_error() {
-        side_by_side(0, 8, |_| Err(anyhow!("none"))).expect("nothing to do");
+        side_by_side(0, 8, |_| {}, |_| Err(anyhow!("none"))).expect("nothing to do");
     }
 }
