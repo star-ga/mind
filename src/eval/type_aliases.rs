@@ -20,6 +20,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::ast::{Node, TypeAnn};
+#[cfg(feature = "std-surface")]
+use crate::eval::slice_abi::lists;
 
 #[cfg(feature = "cross-module-imports")]
 pub(crate) mod full_names;
@@ -41,6 +43,9 @@ pub(crate) struct LocalTypeAliases {
     /// The module declares a struct, an enum or a type parameter `usize`: the name is not the
     /// builtin type there.
     own_usize: bool,
+    /// The module declares a type `Vec`: `Vec<T>` is no list there.
+    #[cfg(feature = "std-surface")]
+    own_vec: bool,
     /// The type parameters of the module's functions: no imported alias has their place.
     #[cfg(feature = "cross-module-imports")]
     own_params: BTreeSet<String>,
@@ -55,6 +60,8 @@ impl LocalTypeAliases {
         Self {
             aliases,
             own_usize: declares_usize(items),
+            #[cfg(feature = "std-surface")]
+            own_vec: lists::owns_vec(items),
             #[cfg(feature = "cross-module-imports")]
             own_params: type_params(items),
             #[cfg(feature = "cross-module-imports")]
@@ -231,11 +238,18 @@ fn type_params(items: &[Node]) -> BTreeSet<String> {
 }
 
 /// [`resolve_active`] as a type record states it: each visible imported alias as its target
-/// at any depth, every other imported type with its module.
+/// at any depth, every other imported type with its module, and a list by its one name.
 #[cfg(feature = "std-surface")]
 pub(crate) fn resolve_record(ty: &TypeAnn) -> TypeAnn {
     let resolved = resolve_active(ty);
-    ACTIVE_ALIASES.with(|active| active.borrow().read_through_registry(resolved))
+    ACTIVE_ALIASES.with(|active| {
+        let active = active.borrow();
+        let ty = active.read_through_registry(resolved);
+        match active.own_vec {
+            true => ty,
+            false => lists::one_name(ty),
+        }
+    })
 }
 
 /// The `type` items of a function body on top of the active aliases, until the guard goes.
