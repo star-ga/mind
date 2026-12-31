@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.10.9] - 2026-12-30
+## [0.10.9] - 2026-12-31
 
 ### Faster native programs, and smaller ones from about 1 KB up
 
