@@ -22,6 +22,20 @@ impl P<'_> {
         key.flatten().unwrap_or(ident)
     }
 
+    /// `S.go(5)` where the file has `use pa.S;` for an enum and `import S;` for a file: a member that
+    /// is no variant of the enum is one of the import, as for an import without the enum. A value asks
+    /// for a second import of that last name, so a misspelt `S.R` keeps the message about variants.
+    pub(super) fn import_keeps(&self, head: &str, member: &str) -> bool {
+        let ends = |path: &&String| path.rsplit('.').next() == Some(head);
+        let variant = member.split('.').next().unwrap_or(member);
+        let next = self.b[self.pos..].iter().find(|b| !b" \t".contains(b));
+        cfg!(feature = "cross-module-imports")
+            && self.imports.iter().any(|name| name == head)
+            && !self.enum_names.contains(head)
+            && self.enum_scope.unit_variant_key(head, variant).is_none()
+            && (next == Some(&b'(') || self.import_paths.iter().filter(ends).count() > 1)
+    }
+
     pub(super) fn parse_path_expr(
         &mut self,
         ident: String,

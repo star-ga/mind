@@ -47,3 +47,55 @@ fn main() -> i64 { let v: array<i64> = [1, 2, 3]; print(vec_len(v)); return 0; }
 --- a
 fn vec_len(v: i64) -> i64 { return v + 40; }
 pub fn g() -> i64 { return vec_len(1); }
+
+# A file with the last name of an enum that the reader imports. `variant` is a form of the enum that came after 0.10.8.
+=== file_and_enum_call | 5 | any |
+use pa.S;
+import S;
+fn main() -> i64 { print(S.go(5)); return 0; }
+--- pa
+pub enum S { P, Q(i64) }
+--- S
+pub fn go(x: i64) -> i64 { return x; }
+=== file_and_enum_blank | 5 | any |
+import S;
+use pa.S;
+fn main() -> i64 { print(S.go (5)); return 0; }
+--- pa
+pub enum S { P, Q(i64) }
+--- S
+pub fn go(x: i64) -> i64 { return x; }
+=== file_and_enum_constant | 7 | any |
+use pa.S;
+import S;
+fn main() -> i64 { print(S.K); return 0; }
+--- pa
+pub enum S { P, Q(i64) }
+--- S
+pub const K: i64 = 7;
+=== file_and_enum_alias | 5 | any |
+use pa.S;
+import T as S;
+fn main() -> i64 { print(S.go(5)); return 0; }
+--- pa
+pub enum S { P, Q(i64) }
+--- T
+pub fn go(x: i64) -> i64 { return x; }
+=== file_and_enum_variant | 9 1 | any |
+use pa.S;
+import S;
+fn n(s: S) -> i64 { return match s { S.Q(n) => n, S.P => 1 }; }
+fn main() -> i64 { print(n(S.Q(9))); print(n(S.P)); return 0; }
+--- pa
+pub enum S { P, Q(i64) }
+--- S
+pub fn go(x: i64) -> i64 { return x; }
+=== file_and_enum_folder | 5 7 | any |
+use pa.S;
+import lib.S;
+fn main() -> i64 { print(S.go(5)); print(S.K); return 0; }
+--- pa
+pub enum S { P, Q(i64) }
+--- lib/S
+pub const K: i64 = 7;
+pub fn go(x: i64) -> i64 { return x; }
