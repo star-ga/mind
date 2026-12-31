@@ -27,6 +27,19 @@ use super::{
 #[path = "rebound_lets.rs"]
 pub(super) mod rebound;
 
+/// The types that [`target`] asks for, of the receivers of methods: none in a module without one.
+pub(super) fn receivers(module: &ast::Module) -> FieldAccessTypes {
+    let method = |node: &ast::Node| matches!(node, ast::Node::MethodCall { .. });
+    match module
+        .items
+        .iter()
+        .any(|item| nerve_walk::any(item, &method))
+    {
+        true => build_field_access_types(module),
+        false => FieldAccessTypes::default(),
+    }
+}
+
 /// The function that `node` calls: by its name, or as a method of the record of its receiver.
 pub(super) fn target(node: &ast::Node, types: &FieldAccessTypes) -> Option<(String, Span)> {
     match node {
@@ -269,7 +282,7 @@ fn reads_of(
     {
         return Default::default();
     }
-    let types = build_field_access_types(module);
+    let types = receivers(module);
     let aliases = LocalTypeAliases::new(&module.items);
     let qualified = qualifiers(module);
     let mut defs = Vec::new();

@@ -219,8 +219,7 @@ fn candidates(
         if !found.is_empty() {
             return found;
         }
-        let all = table.all_exported_fn_refs().into_iter();
-        let named = all.filter(|(_, f)| f.name == callee);
+        let named = table.exported_fn_refs_of(callee).into_iter();
         return named.map(|(module, _)| of(module)).collect();
     }
     let written = written.replace("::", ".");

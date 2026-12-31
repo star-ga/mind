@@ -641,11 +641,18 @@ pub fn collect_module_enums(ast: &Module) -> Vec<ExportedEnum> {
 /// no I/O. The project loader supplies the pairs in a deterministic
 /// (sorted by path) order.
 pub fn build_module_table(parsed: &[(String, &Module)]) -> ModuleTable {
+    let mut table = table_of_names(parsed);
+    close(&mut table, parsed);
+    table
+}
+
+/// The table for a question that asks for names and imports alone. A signature in it names a type as
+/// its file does, and no function has a mark: both are the work of [`close`], which reads each body.
+pub(crate) fn table_of_names(parsed: &[(String, &Module)]) -> ModuleTable {
     let mut table = ModuleTable::new();
     for (path, ast) in parsed {
         table.insert(collect_module_exports(path, ast));
     }
-    close(&mut table, parsed);
     table
 }
 
