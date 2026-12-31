@@ -89,6 +89,18 @@ SEED CHAIN (the receipt row and its offline verifier):
   compiler-dependent, so a build-free argv of it would pass the vacuity sweep
   with no compiler and count as LOOP-gate wiring while running neither leg.
 
+THE SEEDS OF RELEASE 0.10.9 (the seed of 0.10.8 is 6b153a158da2bd2c):
+  Each row is a commit that published a seed, with the first 16 digits of its SHA-256. Each one was
+  made by --advance --hops 2 from the seed of the row above and the sources of its own commit.
+      eb833ad779caaafb7a9822cbad135c4579291e80  6b7e10a7cf039ffa
+      d38a6610519100c0971c2f8b5d5315fb60397944  96593cfc9a6a0c2f
+      363c4935df6f446d528e24c18ba8223217660ec4  2a9d454985aa0199
+      8e5135430a6cf0ff1a673b8ea04af712f4b64009  4992047979f61736
+      4b49cf5a81550943b45b7169dd85cc3fd58839ff  793fe107a6944074
+      2a9064b2faf2f7066d17fd0175a42926e713b059  aaedee314848e3e9
+      4e2a0bb70c75d877b85c6a3df4dff3e2832337eb  2f4387a0699ffdc2
+      8f6ab43fd1ee978387cc807be8875af9a50eb1a4  8d74cb53534e3015
+
 HONEST FRAMING (no overclaim):
   This proves REPRODUCTION-independence — the seed chain is now Rust-free and the
   `.so` is only an oracle. It does NOT claim "mindc builds from scratch with zero
