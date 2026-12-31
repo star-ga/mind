@@ -3281,7 +3281,7 @@ impl<'a> P<'a> {
         let ident = self
             .dotted_ident()
             .ok_or_else(|| self.unexpected_prefix_err())?;
-        let ident = self.module_variant_key(&ident).unwrap_or(ident);
+        let ident = self.variant_path(ident, start);
         // A `!` welded to the identifier is a macro invocation (`format!(…)`,
         // `vec![…]`), whatever delimiter follows. MIND has no macros, and no MIND
         // expression spells `name!` — the only `!` that may legally touch an
