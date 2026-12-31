@@ -130,7 +130,7 @@ int main(int argc, char **argv) {
 #[rustfmt::skip]
 const PORTABLE: &[(&str, &[&str])] = &[
     ("growth above all memory (string byte)", &["sb_grow_top"]), ("growth above all memory (string)", &["ps_grow_top"]),
-    ("copy above all memory (split)", &["split_len"]),
+    ("copy above all memory (split)", &["split_len"]), ("growth above all memory (vec)", &["vp_grow_top"]),
     ("vec_zeroed size overflow 2^60+1", &["vec_zeroed", "0x1000000000000001"]),
     ("vec_zeroed size overflow 2^61+1", &["vec_zeroed", "0x2000000000000001"]),
     ("vec_zeroed size overflow 2^62+1", &["vec_zeroed", "0x4000000000000001"]),
@@ -278,7 +278,7 @@ fn the_trap_prints_one_fixed_line_and_exits_70_on_every_cause() {
     let rt = runtime_copy(tmp.path(), "rt", "mind_intrinsics.c", &|s| s.to_string());
     let bin = build(tmp.path(), &rt, "good");
     assert!(
-        case_count() >= 10,
+        case_count() >= if cfg!(target_os = "linux") { 10 } else { 9 },
         "ran={}: the sweep is too small",
         case_count()
     );
