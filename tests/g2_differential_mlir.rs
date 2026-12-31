@@ -79,12 +79,15 @@ mod known_gaps;
 mod policy_rejections;
 #[path = "support/g2_report.rs"]
 mod report;
+#[path = "support/g2_side_by_side.rs"]
+mod side_by_side;
 use common::require_mindc;
 
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use libloading::Library;
 
@@ -440,12 +443,16 @@ fn call_in_subprocess(src_bytes: &[u8], so_path: &Path) -> MindCall {
     let Ok(exe) = std::env::current_exe() else {
         return MindCall::Crashed("cannot locate test binary to re-exec".to_string());
     };
-    let tmp = std::env::temp_dir().join(format!("g2_worker_src_{}.mind", std::process::id()));
+    static CALLS: AtomicUsize = AtomicUsize::new(0); // each call has files of its own
+    let call = CALLS.fetch_add(1, Ordering::Relaxed);
+    let tmp =
+        std::env::temp_dir().join(format!("g2_worker_src_{}_{call}.mind", std::process::id()));
     if std::fs::write(&tmp, src_bytes).is_err() {
         return MindCall::Crashed("cannot stage fixture for worker".to_string());
     }
 
-    let out_file = std::env::temp_dir().join(format!("g2_worker_out_{}.bin", std::process::id()));
+    let out_file =
+        std::env::temp_dir().join(format!("g2_worker_out_{}_{call}.bin", std::process::id()));
     let _ = std::fs::remove_file(&out_file);
     let out = std::process::Command::new(exe)
         .env(WORKER_ENV, &tmp)
@@ -631,7 +638,7 @@ fn build_diff_preview(rust: &[u8], mind: &[u8]) -> String {
     )
 }
 
-fn run_fixture(bin: &Path, lib: &Library, fixture: &Path) -> Outcome {
+fn run_fixture(bin: &Path, fixture: &Path) -> Outcome {
     let src_bytes = match fs::read(fixture) {
         Ok(b) => b,
         Err(e) => {
@@ -665,9 +672,7 @@ fn run_fixture(bin: &Path, lib: &Library, fixture: &Path) -> Outcome {
 
     // --- Pure-MIND path (on a large-stack thread to handle deep recursion) ---
     // Subprocess, not a thread: a hard signal must be observable rather than fatal
-    // to the harness (a SIGSEGV does not unwind — measured, exit 139, join never
-    // returns). `lib` stays loaded in-process for the Rust-side path.
-    let _ = lib;
+    // to the harness (a SIGSEGV does not unwind — measured, exit 139, join never returns).
     let Some(so_for_worker) = oracle_so_path(bin) else {
         return Outcome::MindCrash {
             reason: "resolved pure-MIND oracle became unavailable".to_string(),
@@ -790,12 +795,7 @@ fn g2_1_differential_coverage() {
         "fixture corpus must not be empty — check collect_fixtures()"
     );
 
-    let mut rows: Vec<(PathBuf, Outcome)> = Vec::with_capacity(fixtures.len());
-
-    for fixture in &fixtures {
-        let outcome = run_fixture(&bin, &lib, fixture);
-        rows.push((fixture.clone(), outcome));
-    }
+    let rows = side_by_side::outcomes(&fixtures, |fixture| run_fixture(&bin, fixture));
     // An empty program still emits a module; this also pins next_id's ABI word
     // independently of last_id, which remains -1 for that program.
     assert!(
