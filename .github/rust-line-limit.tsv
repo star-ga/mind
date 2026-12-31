@@ -3,4 +3,4 @@
 # but for the landing of 0.10.9 (ONE_LANDING there).
 # Rows: tree<TAB>lines. src is src/, build.rs and build_support/.
 src	320340
-tests	281163
+tests	281179
