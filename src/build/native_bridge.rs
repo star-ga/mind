@@ -18,8 +18,7 @@ use crate::project::Backend;
 #[cfg(feature = "std-surface")]
 use crate::project::toolchain_pin::MLIR_OR;
 use crate::project::toolchain_pin::{
-    MLIR_SELECTION_HINT, backend_line, governing_backend, governing_manifest,
-    native_request_refusal, select_backend,
+    MLIR_SELECTION_HINT, backend_line, build_route, governing_manifest, native_request_refusal,
 };
 
 #[cfg(feature = "std-surface")]
@@ -139,8 +138,7 @@ fn refuse_parse(diags: &[crate::diagnostics::Diagnostic], text: &str) -> ! {
 /// The backend of a `build` / `run` / `bench`, its `backend:` line printed first
 /// on stderr. A flag/manifest disagreement or a bad manifest exits 2.
 pub fn select_route(paths: &[String], flag: Option<&str>) -> Backend {
-    let declared = governing_backend(paths).map_err(|e| format!("{e:#}"));
-    match declared.and_then(|declared| select_backend(flag, declared)) {
+    match build_route(paths, flag) {
         Ok((backend, source)) => {
             eprintln!("{}", backend_line(backend, source));
             backend

@@ -921,10 +921,10 @@ lowers them today: `mindc build --backend native` does not admit them yet.
 
 `E2003` also refuses a call of a std function that the build does not have. A function without `pub` of
 `std.vec`, `std.map` or `std.string` is a part of that module alone. `now_ns` of `std.time` is built
-by the native back end alone (`mindc build --backend native`). `mindc check` and the MLIR build
-refuse the call: there, call `hio_now_unix()` of `std.https_io` for the seconds of the system
-clock, or `hio_now_mono_ms()` for the milliseconds of a duration. `--emit-mic3` and
-`--emit-evidence` run nothing and keep a call of `now_ns`.
+by the native back end alone. The MLIR build refuses the call, and so does `mindc check` of a file whose
+manifest says `[build] backend = "mlir"`: there, call `hio_now_unix()` of `std.https_io` for the
+seconds of the system clock, or `hio_now_mono_ms()` for the milliseconds of a duration. `--emit-mic3`
+and `--emit-evidence` run nothing and keep a call of `now_ns`.
 
 `E2042` refuses a file that imports a local, non-`std` module when no
 `Mind.toml` governs it (in its directory or a parent). `mindc build <file>`

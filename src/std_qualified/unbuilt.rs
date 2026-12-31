@@ -5,9 +5,10 @@
 //! The public functions of std that no MLIR build has: each one calls a runtime symbol that only the
 //! native back end has.
 //!
-//! `mindc check` and each MLIR build of a runnable artifact refuse a call of one by its name (E2003).
-//! `--emit-mic3` and `--emit-evidence` run nothing and keep the call: a label of determinism is
-//! read from it. A module with nothing else gets no object, so an import of it alone builds.
+//! Each MLIR build of a runnable artifact refuses a call of one by its name (E2003), and so does
+//! `mindc check` of a file that `mindc build` gives to the MLIR back end. `--emit-mic3` and
+//! `--emit-evidence` run nothing and keep the call: a label of determinism is read from it. A module
+//! with nothing else gets no object, so an import of it alone builds.
 
 #[cfg(any(not(feature = "cross-module-imports"), feature = "mlir-build"))]
 use std::collections::BTreeSet;
@@ -31,7 +32,7 @@ const ROWS: &[(&str, &str, &str)] = &[(
      `hio_now_mono_ms()` for the milliseconds of a duration",
 )];
 
-/// A diagnostic for each call in `module` of a std function that no build has.
+/// A diagnostic for each call in `module` of a std function that no MLIR build has.
 pub(crate) fn calls(module: &Module, src: &str, file: Option<&str>) -> Vec<Diagnostic> {
     let mut found = Vec::new();
     // The name stands in the text of each call: most files are not walked.
