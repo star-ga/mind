@@ -4875,3 +4875,11 @@ Proposed review only. NOT_RUN. Existing priorities, holds and approval requireme
 Consumer-driven feasibility review only. Inventory existing jet propagation and checked numeric operations. Use normalized coefficients f^(k)(0)/k! for fixed small orders. Compare truncated products and reciprocal recurrences against exact polynomial fixtures. Keep analytic error estimates with the numerical library.
 
 Acceptance: Check that multiplying a series with nonzero constant by its truncated reciprocal gives one through the requested order in exact arithmetic. Test a zero constant, coefficient overflow, factorial normalization and unsupported scalar types. Preserve deterministic operation order on qualified targets. File a minimal compiler gap only if existing library operations cannot express a required case. No new syntax or backend commitment.
+
+## Check the dependency depth of integer mask tests (2027-01-01)
+
+Proposed research · P1 · NOT_RUN
+
+Compare the existing optimized pipeline with two equivalent forms of a pure unsigned mask test. For fixed-width masks A and B where A & B = A, compare x & select(p, A, B) with (x & B) & select(p, A, all_ones). The second form lets the processor compute x & B while it evaluates p. Inspect final assembly to see whether that opportunity survives lowering.
+
+Use only already evaluated operands of the same width and a Boolean predicate. Preserve evaluation count, trap order and strict floating-point behavior. Test a non-subset mask as a negative control. Keep the existing pipeline if it already emits equivalent code or measurements show no repeatable benefit. No new syntax or default optimization is proposed.
