@@ -4858,3 +4858,12 @@ Priority P1. Existing priorities, holds and approval requirements remain in forc
 Owned work: If profiling identifies a compiler gap, extend the existing traversal fixture with one high-fanout declaration reused after many batch boundaries. Compare steady-state memory with increasing input length under a fixed live set. Count index, worker, buffer and spill costs separately.
 
 Acceptance: Compare canonical output with a full traversal across worker counts. Require bounded failure for an oversized record and deterministic handling of a reference after eviction. Report measured limits and isolate runtime versus consumer costs before proposing compiler changes.
+
+## Deterministic allocation traces and memory inspection (2027-01-01)
+
+P0 proposal · BACKLOG / NOT_RUN. Keep existing allocation policies, release gates and frozen fixtures intact. Use pure MIND for new code.
+
+- Exercise std.arena and the bounded dynamic allocator separately. Cover alignment, exhaustion, reset and high-water accounting for arenas. For reusable storage cover split boundaries, merging on either side and both sides, zeroed reuse, checked count multiplication where applicable, and resize prefix preservation. Distinguish recoverable failure from a specified process exit.
+- Prototype opt-in capture and replay with logical allocation IDs, region-relative offsets, requested and reserved bytes, operation order and outcomes. Exclude addresses and payloads. Detect dropped events and identify the first mismatch. Compare a repeated run and an intentionally changed trace. Verify tracing leaves program results unchanged.
+- Explore a memory inspector that shows block splits, merges, padding, peaks and lifetimes. Test a 100-byte and 200-byte pair followed by freeing the first and requesting 24 bytes. Compute the picture from actual layout records. Keep commands experimental.
+- P1. Evaluate static peak bounds and buffer reuse only for proven lifetimes. Require alias and escape checks, conservative fallback and output parity. Report unknown bounds explicitly.
