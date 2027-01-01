@@ -4867,3 +4867,11 @@ P0 proposal · BACKLOG / NOT_RUN. Keep existing allocation policies, release gat
 - Prototype opt-in capture and replay with logical allocation IDs, region-relative offsets, requested and reserved bytes, operation order and outcomes. Exclude addresses and payloads. Detect dropped events and identify the first mismatch. Compare a repeated run and an intentionally changed trace. Verify tracing leaves program results unchanged.
 - Explore a memory inspector that shows block splits, merges, padding, peaks and lifetimes. Test a 100-byte and 200-byte pair followed by freeing the first and requesting 24 bytes. Compute the picture from actual layout records. Keep commands experimental.
 - P1. Evaluate static peak bounds and buffer reuse only for proven lifetimes. Require alias and escape checks, conservative fallback and output parity. Report unknown bounds explicitly.
+
+## Check existing Taylor coefficient support before extending differentiation (2027-01-01)
+
+Proposed review only. NOT_RUN. Existing priorities, holds and approval requirements remain in force.
+
+Consumer-driven feasibility review only. Inventory existing jet propagation and checked numeric operations. Use normalized coefficients f^(k)(0)/k! for fixed small orders. Compare truncated products and reciprocal recurrences against exact polynomial fixtures. Keep analytic error estimates with the numerical library.
+
+Acceptance: Check that multiplying a series with nonzero constant by its truncated reciprocal gives one through the requested order in exact arithmetic. Test a zero constant, coefficient overflow, factorial normalization and unsupported scalar types. Preserve deterministic operation order on qualified targets. File a minimal compiler gap only if existing library operations cannot express a required case. No new syntax or backend commitment.
