@@ -4881,3 +4881,11 @@ Acceptance: Check that multiplying a series with nonzero constant by its truncat
 Proposed review only. NOT_RUN. Existing priorities, holds and approval requirements remain in force.
 
 First measure existing native loops and checked integer operations on an exact finite counting fixture. Compare a flat traversal with permutation representatives weighted 1, 3 or 6. Include products whose mathematical value exceeds signed i64 before reduction. Use an independently justified bounded arithmetic path. Compare entire histograms across chunk boundaries and qualified worker counts. Reject dropped or repeated ranges and unsafe narrowing. No optimizer change until a minimized mismatch or measured bottleneck exists.
+
+## Qualify integer kernels across execution backends (2027-01-02)
+
+Proposed review only. NOT_RUN. Existing priorities, holds and approval requirements remain in force.
+
+Extend bounded enumeration profiling with 63, 64, 65 and 129 classes. Compare scalar reference, CPU batches and a GPU only when its exact integer operations are supported. Exercise carries, high products, lane masks, short final batches and output capacity. Profile register use, spills, occupancy, transfers and end-to-end time separately.
+
+Acceptance: Require identical canonical results and complete coverage before timing. Refuse unsupported widths and silent fallback. Separate fewer candidates from faster execution of identical work. Require a reproducible bottleneck before adding compiler features.
