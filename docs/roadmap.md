@@ -4875,3 +4875,9 @@ Proposed review only. NOT_RUN. Existing priorities, holds and approval requireme
 Consumer-driven feasibility review only. Inventory existing jet propagation and checked numeric operations. Use normalized coefficients f^(k)(0)/k! for fixed small orders. Compare truncated products and reciprocal recurrences against exact polynomial fixtures. Keep analytic error estimates with the numerical library.
 
 Acceptance: Check that multiplying a series with nonzero constant by its truncated reciprocal gives one through the requested order in exact arithmetic. Test a zero constant, coefficient overflow, factorial normalization and unsupported scalar types. Preserve deterministic operation order on qualified targets. File a minimal compiler gap only if existing library operations cannot express a required case. No new syntax or backend commitment.
+
+## Profile deterministic bounded enumeration with checked integer widths (2027-01-01)
+
+Proposed review only. NOT_RUN. Existing priorities, holds and approval requirements remain in force.
+
+First measure existing native loops and checked integer operations on an exact finite counting fixture. Compare a flat traversal with permutation representatives weighted 1, 3 or 6. Include products whose mathematical value exceeds signed i64 before reduction. Use an independently justified bounded arithmetic path. Compare entire histograms across chunk boundaries and qualified worker counts. Reject dropped or repeated ranges and unsafe narrowing. No optimizer change until a minimized mismatch or measured bottleneck exists.
