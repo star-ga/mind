@@ -4881,3 +4881,9 @@ Acceptance: Check that multiplying a series with nonzero constant by its truncat
 Proposed review only. NOT_RUN. Existing priorities, holds and approval requirements remain in force.
 
 First measure existing native loops and checked integer operations on an exact finite counting fixture. Compare a flat traversal with permutation representatives weighted 1, 3 or 6. Include products whose mathematical value exceeds signed i64 before reduction. Use an independently justified bounded arithmetic path. Compare entire histograms across chunk boundaries and qualified worker counts. Reject dropped or repeated ranges and unsafe narrowing. No optimizer change until a minimized mismatch or measured bottleneck exists.
+
+## Check deterministic lowering of sparse expert selection (2027-01-01)
+
+Proposed research · P1 · NOT_RUN
+
+Exercise existing gather, projection, stable top-k and reduction operations on a tiny fixed tensor. Route using the full input, then project the selected work to a narrower width. Compare each compiled stage with an independent scalar reference for tied scores, empty experts, uneven batches and invalid indices. Preserve declared precision and reduction order. File a compiler request only for a minimized unsupported operation or reproducible mismatch.
